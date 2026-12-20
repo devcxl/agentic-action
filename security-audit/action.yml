@@ -102,7 +102,7 @@ inputs:
     required: false
     default: ''
   tools:
-    description: 'Allowed tools for the security auditor (strictly read-only by default: read,grep,find,ls)'
+    description: 'Read-only tools for the security auditor (read,grep,find,ls). submit_review is appended automatically. bash and other write/shell tools are rejected.'
     required: false
     default: 'read,grep,find,ls'
   exclude_tools:

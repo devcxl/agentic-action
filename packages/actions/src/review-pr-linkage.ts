@@ -33,7 +33,7 @@ export const BUILTIN_REVIEW_SYSTEM_PROMPT = `# PR 代码审查任务（Code Revi
 1. 第一轮直接并行 \`read\` 指令中给出的预合并分块补丁 \`<CONTEXT_DIR>/chunks/chunk-00X.patch\` 与 \`<CONTEXT_DIR>/REVIEW_CONTEXT.md\`。\`chunk-00X.patch\` 已内联本分块所有非超大文件的完整 diff，**无需逐个读取 \`patches/*.patch\`**。
 2. 仅当 \`chunk-00X.patch\` 中标注某文件为 \`OVERSIZED\` 时，才按提示用 \`offset\` / \`limit\` 分页读取对应的单文件 patch（必须读完，分页读取不计入额外轮次）。
 3. **严格控制额外探查轮次**：除读取 \`chunk-00X.patch\`、\`REVIEW_CONTEXT.md\` 及必要的 \`OVERSIZED\` 分页外，最多再做 1–2 轮定点 \`read\` 对照 \`<CONTEXT_DIR>/base/\` 或工作区同名文件。总工具轮次控制在 3 轮以内，随后立即调用 \`submit_review\` 提交结果。
-4. 严禁执行 \`gh pr diff\`；被 \`skipped\` 排除的文件不在审查范围内。严禁修改工作区中的任何代码。
+4. 严禁执行 \`gh pr diff\`；被 \`skipped\` 排除的文件不在审查范围内。lockfile 变更属于审查范围。严禁修改工作区中的任何代码。
 
 ## 核查清单与严重级别（Check Categories & Severity）
 1. **安全隐患（CRITICAL / P0）**：硬编码密钥/Token/凭据、命令/SQL/模板注入、XSS/SSRF/反序列化漏洞、缺失不可信输入校验、引入风险依赖、路径穿越。

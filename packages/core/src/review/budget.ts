@@ -9,14 +9,6 @@ import type {
 const NUL = "\0";
 
 export const DEFAULT_EXCLUDES = [
-  "**/package-lock.json",
-  "**/pnpm-lock.yaml",
-  "**/yarn.lock",
-  "**/bun.lockb",
-  "**/Cargo.lock",
-  "**/poetry.lock",
-  "**/go.sum",
-  "**/composer.lock",
   "**/*.min.js",
   "**/*.min.css",
   "**/*.map",

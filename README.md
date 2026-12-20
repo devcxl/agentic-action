@@ -9,6 +9,7 @@
 > **版本与迁移说明**：
 > - `@v1` / `@v1.0.0` / `@main` 均指向当前架构（见 [architecture-v2.md](docs/architecture-v2.md) 与 [triage-design.md](docs/triage-design.md)）：默认开启 `--no-approve` 与 `--no-mcp`（不信任被审工作区 `.pi` 配置），退出码为正交枚举（`0` Ok、`10` GateFailed、`20` InvalidReport、`30` Infrastructure）。
 > - 早期 `v1` / `v2` 双线路 tag 已删除，现统一以 `v1.0.0` 发布。
+> - **行为收紧（相对早期 v1.0.0 构建）**：`pr-review` / `security-audit` 仅允许只读工具；`post_comment=true` 且评论发布失败时返回退出码 `30`；默认将 lockfile 纳入审查。
 
 ---
 
@@ -189,7 +190,7 @@ jobs:
 | `0` | `Ok` | 正常通过、无密钥跳过（`skipped`）、或 Issue 分类低置信度安全降级（`degraded`） |
 | `10` | `GateFailed` | PR 审查发现达到或超过 `fail_on` 严重级别的问题 |
 | `20` | `InvalidReport` | 模型未按契约产出结构化结果，或计划内的 chunk 未完成且未开启 `allow_partial` |
-| `30` | `Infrastructure` | git、网络、API 认证、或配置文件校验等基础设施故障 |
+| `30` | `Infrastructure` | git、网络、API 认证、评论发布失败、或配置文件校验等基础设施故障 |
 
 ---
 
@@ -245,7 +246,7 @@ jobs:
 | `post_comment` | Boolean | 否 | `'true'` | 是否自动按 HTML marker 幂等发布/更新 PR 评论 |
 | `comment_marker` | String | 否 | `'pi-review'` | 幂等更新所使用的 HTML Marker 名称 |
 | `upload_artifact` | Boolean | 否 | `'true'` | 是否自动上传审查上下文与报告到 Workflow Artifact |
-| `tools` | String | 否 | `'read,grep,find,ls'` | 审查工具集（自动追加 `submit_review`） |
+| `tools` | String | 否 | `'read,grep,find,ls'` | 只读审查工具集（自动追加 `submit_review`）；`bash` 等非白名单工具会被拒绝 |
 | `github_token` | String | 否 | `${{ github.token }}` | 用于拉取 base 与发布评论的 Token（不会暴露给只读 Pi 子进程） |
 
 ---
