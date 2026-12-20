@@ -29,7 +29,7 @@ HTTP 406 Not Acceptable
 
 ## 关键设计点
 
-1. **比对基准必须是 merge-base（三点）**：一律使用 `git merge-base <base> <head>` 的结果作为 diff 左端，避免在 PR 落后于主分支时把主分支的新提交当成 PR 的反向修改。
+1. **比对基准必须是 merge-base（三点）**：全量审查使用 `git merge-base <base> <head>` 作为 diff 左端，避免在 PR 落后于主分支时把主分支的新提交当成 PR 的反向修改。若 `before_sha` 或 `github.event.before` 可解析且不同于当前 HEAD，则改为审查该 SHA 到 HEAD 的增量 diff，并在评论中标明覆盖率只相对本次增量；解析失败则回退全量审查。
 2. **必须 `fetch-depth: 0` 且 `persist-credentials: false`**：浅克隆无法计算 merge-base（会立即报错）；同时启动 Pi 前会自动执行 `git config --local --unset-all http.https://github.com/.extraheader` 清除任何持久化凭据。
 3. **上下文生成在工作区外（`${RUNNER_TEMP}/pi-review-context`）**：避免 `base/` 快照和 `patches/` 污染工作区，也避免 Agent 在工作区执行 `grep` / `find` 时误扫入旧版本快照文件。
 4. **能力先行与单点沙箱策略（`CapabilityPolicy`）**：

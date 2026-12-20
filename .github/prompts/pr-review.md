@@ -15,7 +15,7 @@
 ### 读取步骤
 1. **第一轮读取**：直接并行 `read` 当前分块预合并补丁 `<CONTEXT_DIR>/chunks/chunk-00X.patch` 与 `<CONTEXT_DIR>/REVIEW_CONTEXT.md`。该补丁已内联本分块所有非超大文件的完整 diff，**无需逐个读取 `patches/*.patch`**。
 2. **超大补丁分页**：仅当补丁中明确标注某文件为 `OVERSIZED` 时，才按提示用 `offset` / `limit` 分页读取单文件 patch（必须读完，分页读取不计入额外轮次）。
-3. **按需上下文对照**：仅在 diff 上下文不足以断定缺陷时，最多做 1–2 轮定点 `read` 对照 `<CONTEXT_DIR>/base/` 下改动前版本或工作区同名文件。
+3. **按需上下文对照与轮次预算**：默认分块在读完 chunk patch 与 `REVIEW_CONTEXT.md` 后，最多再做 1–2 轮定点 `read` 对照 `<CONTEXT_DIR>/base/` 或工作区同名文件。若本分块含 `OVERSIZED` 文件，或分块超过 800 行，允许按页读完相关 patch / base 后再提交；分页读取不计入额外轮次。无论何种规模，读完计划内文件后必须立即调用 `submit_review`。
 4. **严禁执行 `gh pr diff`**；被 `skipped` 排除的文件不在审查范围内。lockfile 变更属于审查范围，需核对依赖来源与版本锁定。严禁修改工作区中的任何代码或配置文件。
 
 ---

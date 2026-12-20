@@ -765,4 +765,49 @@ process.stdout.write(JSON.stringify({ type: "agent_settled", aborted: false }) +
     );
     expect(code).toBe(ExitCode.Ok);
   });
+
+  it("reviews only the incremental diff when before_sha resolves", async () => {
+    const repoDir = join(workDir, "incr-repo");
+    mkdirSync(join(repoDir, "src"), { recursive: true });
+    const git = (args: string[]) => execFileSync("git", args, { cwd: repoDir, stdio: "ignore" });
+    git(["init", "-q"]);
+    git(["config", "user.email", "test@example.com"]);
+    git(["config", "user.name", "test"]);
+    git(["checkout", "-q", "-b", "main"]);
+    writeFileSync(join(repoDir, "src/a.ts"), "export const a = 1;\n", "utf8");
+    git(["add", "-A"]);
+    git(["commit", "-qm", "base"]);
+    const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir, encoding: "utf8" }).trim();
+
+    writeFileSync(join(repoDir, "src/a.ts"), "export const a = 2;\n", "utf8");
+    git(["add", "-A"]);
+    git(["commit", "-qm", "first"]);
+    const beforeSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir, encoding: "utf8" }).trim();
+
+    writeFileSync(join(repoDir, "src/b.ts"), "export const b = 1;\n", "utf8");
+    git(["add", "-A"]);
+    git(["commit", "-qm", "second"]);
+
+    const contextDir = join(workDir, "incr-context");
+    const code = await runPrReview(
+      {
+        PATH: process.env.PATH,
+        RUNNER_TEMP: workDir,
+        INPUT_MODEL: "gpt-4o",
+        INPUT_PROVIDER: "openai",
+        INPUT_BASE_SHA: baseSha,
+        INPUT_BEFORE_SHA: beforeSha,
+        INPUT_PR_NUMBER: "17",
+        INPUT_CONTEXT_DIR: contextDir,
+        INPUT_POST_COMMENT: "false",
+        INPUT_LINK_ISSUES: "false",
+      },
+      { cwd: repoDir },
+    );
+    expect(code).toBe(ExitCode.Ok);
+    const manifest = JSON.parse(readFileSync(join(contextDir, "manifest.json"), "utf8")) as {
+      files: Array<{ path: string }>;
+    };
+    expect(manifest.files.map((f) => f.path)).toEqual(["src/b.ts"]);
+  });
 });

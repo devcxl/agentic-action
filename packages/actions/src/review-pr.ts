@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
@@ -61,15 +62,23 @@ const ALLOWED_REVIEW_TOOLS = new Set([
   "submit_review",
 ]);
 
+function isNullSha(sha: string): boolean {
+  return !sha || /^0+$/.test(sha);
+}
+
 function readPrMetadataFromEvent(eventPath?: string): {
   prNumber?: string;
   title?: string;
   body?: string;
   baseSha?: string;
+  beforeSha?: string;
+  action?: string;
 } {
   if (!eventPath || !existsSync(eventPath)) return {};
   try {
     const ev = JSON.parse(readFileSync(eventPath, "utf8")) as {
+      action?: string;
+      before?: string;
       pull_request?: {
         number?: number;
         title?: string;
@@ -84,6 +93,8 @@ function readPrMetadataFromEvent(eventPath?: string): {
       title: pr.title ?? "",
       body: pr.body ?? "",
       baseSha: pr.base?.sha ?? undefined,
+      beforeSha: ev.before ?? undefined,
+      action: ev.action ?? undefined,
     };
   } catch {
     return {};
@@ -290,6 +301,7 @@ export async function runPrReview(
     auditModeRaw === "codebase" || (auditModeRaw === "auto" && !hasDiffAnchor);
 
   let baseSha = "SNAPSHOT";
+  let incrementalFrom: string | undefined;
   let resolveBaseMs = 0;
   let inventory;
   const diffStart = Date.now();
@@ -324,11 +336,42 @@ export async function runPrReview(
     }
     resolveBaseMs = Date.now() - resolveStart;
 
+    let diffBase = baseSha;
+    const eventBefore =
+      eventPr.action === "synchronize" ? eventPr.beforeSha : undefined;
+    const requestedBefore = (env.INPUT_BEFORE_SHA || eventBefore || "").trim();
+    if (requestedBefore && !isNullSha(requestedBefore) && requestedBefore !== baseSha) {
+      try {
+        const resolvedBefore = resolveBaseSha({
+          baseSha: requestedBefore,
+          cwd,
+          env,
+          githubToken,
+        });
+        const headSha = execFileSync("git", ["rev-parse", "HEAD"], {
+          cwd,
+          encoding: "utf8",
+        }).trim();
+        if (
+          resolvedBefore &&
+          resolvedBefore !== baseSha &&
+          resolvedBefore !== headSha
+        ) {
+          diffBase = resolvedBefore;
+          incrementalFrom = resolvedBefore;
+        }
+      } catch (err) {
+        logger.warn(
+          `before SHA ${requestedBefore} 无法解析，回退全量审查: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+
     try {
       inventory = collectDiffInventory({
         cwd,
         outDir: contextDir,
-        base: baseSha,
+        base: diffBase,
         maxFileBytes,
         maxFiles,
         maxSnapshotBytes,
@@ -417,6 +460,9 @@ export async function runPrReview(
 
   const policyStart = Date.now();
   const configuredThinking = (env.INPUT_THINKING || "high").trim() as ThinkingLevel;
+  const incrementalNote = incrementalFrom
+    ? `本次为相对上次 push 的增量审查（before=${incrementalFrom}）。覆盖率仅针对本次增量 diff，不是相对 merge-base 的全量 PR。`
+    : undefined;
   let reviewPlan: ReviewPlan = { focus: [], notes: [] };
   let linkedIssues: GitHubIssueData[] = [];
 
@@ -440,6 +486,12 @@ export async function runPrReview(
     });
     reviewPlan = linkage.reviewPlan;
     linkedIssues = linkage.linkedIssues;
+  }
+  if (incrementalNote) {
+    reviewPlan = {
+      ...reviewPlan,
+      notes: [...reviewPlan.notes, incrementalNote],
+    };
   }
   const policyMs = Date.now() - policyStart;
 

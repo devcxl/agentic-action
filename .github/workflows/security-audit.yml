@@ -55,17 +55,17 @@ jobs:
   security-audit:
     name: Audit Third-Party Code
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - name: Checkout agentic-action
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Checkout external third-party repository (if specified)
         if: ${{ inputs.target_repo != '' }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: ${{ inputs.target_repo }}
           ref: ${{ inputs.target_ref }}

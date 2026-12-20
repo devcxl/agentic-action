@@ -51,7 +51,7 @@ jobs:
 
     steps:
       - name: Checkout PR head (full history, no persisted credentials)
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: refs/pull/${{ github.event.pull_request.number || inputs.pr_number }}/head
           fetch-depth: 0
@@ -64,6 +64,7 @@ jobs:
           model: 'deepseek-v4.1-flash'
           thinking: 'low'
           pr_number: ${{ github.event.pull_request.number || inputs.pr_number }}
+          before_sha: ${{ github.event.action == 'synchronize' && github.event.before || '' }}
           max_chunks: ${{ inputs.max_chunks || '0' }}
           link_issues: ${{ inputs.link_issues || 'true' }}
           include_issue_body: ${{ inputs.include_issue_body || 'false' }}

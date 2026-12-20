@@ -9,7 +9,7 @@
 > **版本与迁移说明**：
 > - `@v1` / `@v1.0.0` / `@main` 均指向当前架构（见 [architecture-v2.md](docs/architecture-v2.md) 与 [triage-design.md](docs/triage-design.md)）：默认开启 `--no-approve` 与 `--no-mcp`（不信任被审工作区 `.pi` 配置），退出码为正交枚举（`0` Ok、`10` GateFailed、`20` InvalidReport、`30` Infrastructure）。
 > - 早期 `v1` / `v2` 双线路 tag 已删除，现统一以 `v1.0.0` 发布。
-> - **行为收紧（相对早期 v1.0.0 构建）**：`pr-review` / `security-audit` 仅允许只读工具；`post_comment=true` 且评论发布失败时返回退出码 `30`；默认将 lockfile 纳入审查；审查结果必须来自 `submit_review`，不再从散文中提取 JSON；非法 `severity` / `category` 直接失败；`verdict=request_changes` 在 `fail_on != none` 时触发门禁失败。
+> - **行为收紧（相对早期 v1.0.0 构建）**：`pr-review` / `security-audit` 仅允许只读工具；`post_comment=true` 且评论发布失败时返回退出码 `30`；默认将 lockfile 纳入审查；审查结果必须来自 `submit_review`，不再从散文中提取 JSON；非法 `severity` / `category` 直接失败；`verdict=request_changes` 在 `fail_on != none` 时触发门禁失败。`synchronize` 事件若能解析上次 HEAD，则只审查增量 diff。
 
 ---
 
@@ -234,10 +234,22 @@ jobs:
 | `pr_number` | String | 否 | `${{ github.event.pull_request.number }}` | 要审查的 PR 编号 |
 | `base_sha` | String | 否 | `${{ github.event.pull_request.base.sha }}` | 比对基准 SHA |
 | `context_dir` | String | 否 | `""` | 自定义审查上下文输出目录（默认 `${RUNNER_TEMP}/pi-review-context`） |
+| `before_sha` | String | 否 | `""` | 上次 PR HEAD SHA；可解析时做增量审查，失败则回退全量 merge-base 审查 |
 | `max_chunks` | String | 否 | `'0'` | 本次最多审查的 chunk 数（`0` = 不限，真正裁剪预算） |
+| `max_chunk_lines` | String | 否 | `'1500'` | 单个分块的最大补丁行数 |
+| `max_chunk_bytes` | String | 否 | `'40960'` | 单个分块的最大补丁字节数 |
+| `max_file_bytes` | String | 否 | `'409600'` | 单文件补丁分页阈值 |
+| `max_files` | String | 否 | `'0'` | 纳入审查 inventory 的最大文件数（`0` = 不限） |
+| `timeout_ms` | String | 否 | `'600000'` | 单次 Pi 调用超时（毫秒，下限 10000） |
 | `concurrency` | String | 否 | `'2'` | 分块并发审查度 |
 | `allow_partial` | Boolean | 否 | `'false'` | 计划分块未全部完成时是否允许不报 `InvalidReport` |
+| `include` | String | 否 | `""` | 仅纳入审查的 glob 列表（逗号分隔） |
 | `exclude` | String | 否 | `""` | 额外排除的 glob 列表（逗号分隔） |
+| `prompt` | String | 否 | `""` | 追加到内置审查任务后的补充说明 |
+| `system_prompt` | String | 否 | `""` | 覆盖系统提示词；路径只能解析到 Action 目录内 |
+| `append_system_prompt` | String | 否 | `""` | 追加系统提示词；路径只能解析到 Action 目录内 |
+| `context_files` | String | 否 | `""` | 以 `@file` 注入的上下文文件列表 |
+| `exclude_tools` | String | 否 | `""` | 进一步禁用的工具名（不能借此引入白名单外工具） |
 | `link_issues` | Boolean | 否 | `'true'` | 是否启用关联 Issue 与 PR 类型联动策略 |
 | `include_issue_body` | Boolean | 否 | `'false'` | 是否将关联 Issue 正文以带不可信标注的文件写入 `contextDir/linked-issues/` |
 | `typesafe_api_key` | String | 否 | `""` | 用于 Jev 联动的 TypeSafe API Key（绝不进入 Pi 子进程） |
@@ -246,8 +258,10 @@ jobs:
 | `post_comment` | Boolean | 否 | `'true'` | 是否自动按 HTML marker 幂等发布/更新 PR 评论 |
 | `comment_marker` | String | 否 | `'pi-review'` | 幂等更新所使用的 HTML Marker 名称 |
 | `upload_artifact` | Boolean | 否 | `'true'` | 是否自动上传审查上下文与报告到 Workflow Artifact |
+| `artifact_name` | String | 否 | `'pr-review-report'` | 上传 artifact 时使用的名称 |
 | `tools` | String | 否 | `'read,grep,find,ls'` | 只读审查工具集（自动追加 `submit_review`）；`bash` 等非白名单工具会被拒绝 |
 | `github_token` | String | 否 | `${{ github.token }}` | 用于拉取 base 与发布评论的 Token（不会暴露给只读 Pi 子进程） |
+| `pi_version` | String | 否 | `'1.4.0'` | 安装的 `@earendil-works/pi-coding-agent` 版本 |
 
 ---
 
