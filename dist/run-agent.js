@@ -1,9 +1,9 @@
 import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);
 
 // packages/actions/src/run-agent.ts
-import { mkdtempSync, writeFileSync as writeFileSync2 } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname as dirname2, join as join2, resolve as resolve2 } from "node:path";
+import { mkdtempSync as mkdtempSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { tmpdir as tmpdir2 } from "node:os";
+import { dirname as dirname2, join as join3, resolve as resolve3 } from "node:path";
 
 // packages/core/src/capability/policy.ts
 var BASE_SAFE_ENV_KEYS = [
@@ -274,6 +274,86 @@ function redactText(text, secretValues = []) {
   return out;
 }
 
+// packages/core/src/review/budget.ts
+var GENERATED_FILE_EXCLUDES = [
+  "**/*.min.js",
+  "**/*.min.css",
+  "**/*.map",
+  "**/__snapshots__/**",
+  "**/*.snap"
+];
+var SECRET_FILE_EXCLUDES = [
+  "**/.env",
+  "**/.env.*",
+  "**/secrets/**",
+  "**/*secret*.json",
+  "**/*secret*.yaml",
+  "**/*secret*.yml",
+  "**/*credential*.json",
+  "**/*credential*.yaml",
+  "**/*credential*.yml",
+  "**/*.tfstate*",
+  "**/service-account*.json",
+  "**/*.pem",
+  "**/*.key",
+  "**/*.crt",
+  "**/*.pkcs12",
+  "**/*.p12",
+  "**/*.pfx",
+  "**/*.kdbx",
+  "**/*_rsa*",
+  "**/*_ed25519*",
+  "**/*_ecdsa*",
+  "**/*_dsa*",
+  "**/id_rsa*",
+  "**/id_ed25519*",
+  "**/id_ecdsa*",
+  "**/id_dsa*",
+  "**/.npmrc",
+  "**/.netrc",
+  "**/.pypirc",
+  "**/.git-credentials"
+];
+var DEFAULT_EXCLUDES = [
+  ...GENERATED_FILE_EXCLUDES,
+  ...SECRET_FILE_EXCLUDES
+];
+function globToRegExp(pattern) {
+  let p = pattern.trim().replace(/^\.\//, "");
+  if (p.endsWith("/")) p = `${p}**`;
+  let re = "";
+  for (let i = 0; i < p.length; i++) {
+    const ch = p[i];
+    if (ch === "*") {
+      if (p[i + 1] === "*") {
+        if (p[i + 2] === "/") {
+          re += "(?:.*/)?";
+          i += 2;
+        } else {
+          re += ".*";
+          i += 1;
+        }
+      } else {
+        re += "[^/]*";
+      }
+    } else if (ch === "?") {
+      re += "[^/]";
+    } else if (ch === "{") {
+      const end = p.indexOf("}", i);
+      if (end === -1) {
+        re += "\\{";
+      } else {
+        const options = p.slice(i + 1, end).split(",").map((o) => o.replace(/[.+^${}()|[\]\\]/g, "\\$&"));
+        re += `(?:${options.join("|")})`;
+        i = end;
+      }
+    } else {
+      re += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+    }
+  }
+  return new RegExp(`^${re}$`);
+}
+
 // packages/adapters/src/git.ts
 import { execFileSync } from "node:child_process";
 function execGit(args, options = {}) {
@@ -317,6 +397,148 @@ function scrubGitCredentials(cwd = process.cwd()) {
     }
   }
   return unsetKeys;
+}
+
+// packages/adapters/src/os-sandbox.ts
+import { execFileSync as execFileSync2 } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative, resolve } from "node:path";
+var SKIP_DIR_NAMES = /* @__PURE__ */ new Set([".git", "node_modules"]);
+var bwrapAvailable;
+function probeBwrap() {
+  try {
+    execFileSync2(
+      "bwrap",
+      [
+        "--die-with-parent",
+        "--unshare-pid",
+        "--ro-bind",
+        "/",
+        "/",
+        "--dev",
+        "/dev",
+        "--proc",
+        "/proc",
+        "--",
+        "/bin/true"
+      ],
+      { stdio: "ignore", timeout: 3e3 }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+function isBwrapAvailable() {
+  if (process.env.PI_DISABLE_BWRAP === "1") return false;
+  if (bwrapAvailable === void 0) {
+    bwrapAvailable = probeBwrap();
+  }
+  return bwrapAvailable;
+}
+function wrapPiWithBwrap(options) {
+  if (!isBwrapAvailable()) {
+    return { command: options.piBin, argv: [...options.argv] };
+  }
+  const binds = [];
+  const seen = /* @__PURE__ */ new Set();
+  const addBind = (raw) => {
+    if (!raw) return;
+    const abs = resolve(raw);
+    if (!existsSync(abs) || seen.has(abs)) return;
+    seen.add(abs);
+    binds.push("--bind", abs, abs);
+  };
+  addBind(options.cwd);
+  addBind(process.env.HOME);
+  addBind(process.env.TMPDIR || "/tmp");
+  addBind("/tmp");
+  addBind(process.env.RUNNER_TEMP);
+  addBind(process.env.PI_CODING_AGENT_DIR);
+  for (const extra of options.writablePaths ?? []) addBind(extra);
+  return {
+    command: "bwrap",
+    argv: [
+      "--die-with-parent",
+      "--unshare-pid",
+      "--unshare-ipc",
+      "--unshare-uts",
+      "--ro-bind",
+      "/",
+      "/",
+      "--dev",
+      "/dev",
+      "--proc",
+      "/proc",
+      ...binds,
+      "--chdir",
+      resolve(options.cwd),
+      "--",
+      options.piBin,
+      ...options.argv
+    ]
+  };
+}
+function isSecretPath(relPath, regexes) {
+  const normalized = relPath.split("\\").join("/");
+  return regexes.some((re) => re.test(normalized));
+}
+function walkFiles(root, current, out) {
+  let entries;
+  try {
+    entries = readdirSync(current, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (SKIP_DIR_NAMES.has(entry.name)) continue;
+    const full = join(current, entry.name);
+    if (entry.isDirectory()) {
+      walkFiles(root, full, out);
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    out.push(relative(root, full).split("\\").join("/"));
+  }
+}
+function maskWorkspaceSecrets(cwd) {
+  const regexes = SECRET_FILE_EXCLUDES.map(globToRegExp);
+  const files = [];
+  walkFiles(cwd, cwd, files);
+  const matches = files.filter((rel) => isSecretPath(rel, regexes));
+  if (matches.length === 0) {
+    return () => {
+    };
+  }
+  const stashRoot = mkdtempSync(join(tmpdir(), "pi-secret-mask-"));
+  const moved = [];
+  for (const rel of matches) {
+    const from = join(cwd, rel);
+    if (!existsSync(from) || !statSync(from).isFile()) continue;
+    const to = join(stashRoot, rel);
+    mkdirSync(join(to, ".."), { recursive: true });
+    renameSync(from, to);
+    moved.push({ from, to });
+  }
+  return () => {
+    for (const item of moved) {
+      try {
+        mkdirSync(join(item.from, ".."), { recursive: true });
+        if (existsSync(item.to)) renameSync(item.to, item.from);
+      } catch {
+      }
+    }
+    rmSync(stashRoot, { recursive: true, force: true });
+  };
 }
 
 // packages/adapters/src/log.ts
@@ -552,8 +774,14 @@ async function runPiSubprocess(sandbox, options = {}) {
       }
     }
   };
+  const wrapped = wrapPiWithBwrap({
+    piBin,
+    argv: sandbox.argv,
+    cwd,
+    writablePaths: options.writablePaths
+  });
   const exitCode = await new Promise((resolveExit, reject) => {
-    const child = spawn(piBin, sandbox.argv, {
+    const child = spawn(wrapped.command, wrapped.argv, {
       cwd,
       env: sandbox.env,
       stdio: ["ignore", "pipe", "pipe"]
@@ -648,21 +876,21 @@ async function runPiSubprocess(sandbox, options = {}) {
 // packages/adapters/src/workspace.ts
 import {
   appendFileSync,
-  existsSync,
-  mkdirSync,
+  existsSync as existsSync2,
+  mkdirSync as mkdirSync2,
   readFileSync,
-  statSync,
+  statSync as statSync2,
   writeFileSync
 } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join as join2, relative as relative2, resolve as resolve2 } from "node:path";
 function resolveTextOrFile(value, cwd = process.cwd()) {
   if (!value) return "";
   const trimmed = value.trim();
   if (!trimmed) return "";
   if (trimmed.includes("\n")) return value;
   try {
-    const candidate = resolve(cwd, trimmed);
-    if (existsSync(candidate) && statSync(candidate).isFile()) {
+    const candidate = resolve2(cwd, trimmed);
+    if (existsSync2(candidate) && statSync2(candidate).isFile()) {
       return readFileSync(candidate, "utf8");
     }
   } catch {
@@ -676,8 +904,8 @@ function parseContextFiles(raw, cwd = process.cwd()) {
   const resolved = [];
   for (const token of tokens) {
     const clean = token.startsWith("@") ? token.slice(1) : token;
-    const fullPath = resolve(cwd, clean);
-    if (existsSync(fullPath) && statSync(fullPath).isFile()) {
+    const fullPath = resolve2(cwd, clean);
+    if (existsSync2(fullPath) && statSync2(fullPath).isFile()) {
       resolved.push(`@${clean}`);
     } else {
       process.stderr.write(`[workspace] \u5FFD\u7565\u4E0D\u5B58\u5728\u7684 context_file: ${clean}
@@ -687,8 +915,8 @@ function parseContextFiles(raw, cwd = process.cwd()) {
   return resolved;
 }
 function writeRunResult(artifactDir, result, secretValues = []) {
-  mkdirSync(artifactDir, { recursive: true });
-  const filePath = join(artifactDir, "result.json");
+  mkdirSync2(artifactDir, { recursive: true });
+  const filePath = join2(artifactDir, "result.json");
   const serialized = redactText(
     `${JSON.stringify(result, null, 2)}
 `,
@@ -713,7 +941,7 @@ function writeGitHubOutput(outputs, outputPath = process.env.GITHUB_OUTPUT, secr
     }
   }
   if (lines.length > 0) {
-    mkdirSync(dirname(outputPath), { recursive: true });
+    mkdirSync2(dirname(outputPath), { recursive: true });
     appendFileSync(outputPath, `${lines.join("\n")}
 `, "utf8");
   }
@@ -730,7 +958,7 @@ function writeStepSummary(content, mode = "text", summaryPath = process.env.GITH
     lines.push(redacted);
   }
   lines.push("");
-  mkdirSync(dirname(summaryPath), { recursive: true });
+  mkdirSync2(dirname(summaryPath), { recursive: true });
   appendFileSync(summaryPath, lines.join("\n"), "utf8");
 }
 
@@ -788,20 +1016,27 @@ async function runAgent(inputs, options = {}) {
   const logger = createLogger("run-agent", secretValues);
   scrubGitCredentials(cwd);
   const { sandbox } = buildPiInvocation(inputs, cwd, env);
-  const tempBase = env.RUNNER_TEMP || tmpdir();
-  const outDir = mkdtempSync(join2(tempBase, "pi-run-"));
-  const resultFile = inputs.resultFile ? resolve2(cwd, inputs.resultFile) : join2(outDir, "pi-result.txt");
+  const tempBase = env.RUNNER_TEMP || tmpdir2();
+  const outDir = mkdtempSync2(join3(tempBase, "pi-run-"));
+  const resultFile = inputs.resultFile ? resolve3(cwd, inputs.resultFile) : join3(outDir, "pi-result.txt");
   const artifactDir = inputs.resultFile ? dirname2(resultFile) : outDir;
   logger.info(`Executing: ${piBin} ${sandbox.redactedArgv.join(" ")}`);
   const agentStart = Date.now();
-  const streamRes = await runPiSubprocess(sandbox, {
-    piBin,
-    cwd,
-    mode: inputs.mode || "text",
-    timeoutMs: options.timeoutMs ?? inputs.timeoutMs,
-    streamToStdout: options.streamToStdout ?? true,
-    secretValues
-  });
+  const restoreSecrets = maskWorkspaceSecrets(cwd);
+  let streamRes;
+  try {
+    streamRes = await runPiSubprocess(sandbox, {
+      piBin,
+      cwd,
+      mode: inputs.mode || "text",
+      timeoutMs: options.timeoutMs ?? inputs.timeoutMs,
+      streamToStdout: options.streamToStdout ?? true,
+      secretValues,
+      writablePaths: [outDir]
+    });
+  } finally {
+    restoreSecrets();
+  }
   const agentDuration = Date.now() - agentStart;
   const redactedOutput = redactText(streamRes.stdout, secretValues);
   writeFileSync2(resultFile, redactedOutput, "utf8");
@@ -877,7 +1112,7 @@ function readInputsFromEnv(env = process.env) {
     ...Number.isFinite(timeoutRaw) && timeoutRaw > 0 ? { timeoutMs: timeoutRaw } : {}
   };
 }
-if (process.argv[1] && import.meta.url === `file://${resolve2(process.argv[1])}`) {
+if (process.argv[1] && import.meta.url === `file://${resolve3(process.argv[1])}`) {
   const inputs = readInputsFromEnv(process.env);
   runAgent(inputs).then(({ exitCode }) => {
     if (exitCode !== 0 /* Ok */) {

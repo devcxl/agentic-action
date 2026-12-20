@@ -19,6 +19,7 @@
   - 默认启用 `--no-approve`、`--no-mcp` 与 `defaultProjectTrust: "never"`，防止被审查的 PR 通过 `.pi/extensions` 执行任意代码。
   - 子进程环境变量采用**严格白名单**（仅放行基础运行环境与当前 `provider` 所需密钥），`GITHUB_TOKEN`、`GH_TOKEN`、`TYPESAFE_API_KEY`、`INPUT_*` 一律不进入只读 Pi 子进程。
   - 启动 Pi 前自动擦除 `.git/config` 中可能残留的 `http.*.extraheader` 凭证，并在发布评论与 Summary 前按已知敏感值做精确子串脱敏。
+  - 启动 Pi 前会暂时移走工作区中的密钥文件。若 runner 能运行 `bubblewrap`，Pi 会进入只读根文件系统 + 独立 `/proc` 的 OS 沙箱；否则仅保留密钥遮罩。模型调用仍需要网络，Pi 进程自身环境中的模型密钥无法对 `read` 完全隐藏。
 - **开箱即用超大型 PR 审查**：在 Runner 内基于全量 git `merge-base` 生成分块 diff 与 base 快照，绕开 GitHub diff API 的 20000 行上限（`HTTP 406 too_large`）。
 - **`submit_review` 结构化输出与双覆盖率**：通过扩展工具与 JSON Schema 强制校验审查结果，告别散文正则抠 JSON；区分 `plannedCoverage` 与 `totalCoverage`。
 - **TypeSafe Jev Issue 自动分类与 PR 联动**：

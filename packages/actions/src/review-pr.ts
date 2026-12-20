@@ -24,6 +24,7 @@ import {
   collectDiffInventory,
   collectSnapshotInventory,
   createLogger,
+  maskWorkspaceSecrets,
   materializeReviewContext,
   renderReviewComment,
   resolveBaseSha,
@@ -515,6 +516,8 @@ export async function runPrReview(
   let chunkReports;
   let agentDurations;
   let mergedUsage;
+  const restoreSecrets =
+    chunkPlan.plannedChunks === 0 ? () => {} : maskWorkspaceSecrets(cwd);
   try {
     ({ chunkReports, agentDurations, mergedUsage } =
       chunkPlan.plannedChunks === 0
@@ -538,6 +541,8 @@ export async function runPrReview(
           }));
   } catch (err) {
     return failInfra(err instanceof Error ? err.message : String(err));
+  } finally {
+    restoreSecrets();
   }
 
   let finalReport: ReviewReport;

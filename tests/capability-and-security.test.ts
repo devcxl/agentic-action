@@ -10,7 +10,13 @@ import {
   isShellEnabledInPolicy,
   redactText,
 } from "@agentic-action/core";
-import { resolveTrustedPromptText, scrubGitCredentials } from "@agentic-action/adapters";
+import {
+  isBwrapAvailable,
+  maskWorkspaceSecrets,
+  resolveTrustedPromptText,
+  scrubGitCredentials,
+  wrapPiWithBwrap,
+} from "@agentic-action/adapters";
 import { setupPiConfig } from "@agentic-action/actions";
 
 describe("CapabilityPolicy, SandboxSpec & Security (P0 / P1)", () => {
@@ -189,5 +195,32 @@ describe("CapabilityPolicy, SandboxSpec & Security (P0 / P1)", () => {
       /Action 目录/,
     );
     expect(resolveTrustedPromptText("inline review rules", workDir)).toBe("inline review rules");
+  });
+
+  it("masks workspace secret files for the duration of a Pi run and restores them afterwards", () => {
+    writeFileSync(join(workDir, ".env"), "TOKEN=super-secret-value\n", "utf8");
+    writeFileSync(join(workDir, "src.ts"), "export const x = 1;\n", "utf8");
+    const restore = maskWorkspaceSecrets(workDir);
+    expect(existsSync(join(workDir, ".env"))).toBe(false);
+    expect(existsSync(join(workDir, "src.ts"))).toBe(true);
+    restore();
+    expect(readFileSync(join(workDir, ".env"), "utf8")).toContain("super-secret-value");
+  });
+
+  it("wraps Pi with bubblewrap when the runner can create a PID namespace", () => {
+    const wrapped = wrapPiWithBwrap({
+      piBin: "/usr/bin/pi",
+      argv: ["--mode", "json"],
+      cwd: workDir,
+    });
+    if (isBwrapAvailable()) {
+      expect(wrapped.command).toBe("bwrap");
+      expect(wrapped.argv).toContain("--unshare-pid");
+      expect(wrapped.argv).toContain("--proc");
+      expect(wrapped.argv).toContain("/usr/bin/pi");
+    } else {
+      expect(wrapped.command).toBe("/usr/bin/pi");
+      expect(wrapped.argv).toEqual(["--mode", "json"]);
+    }
   });
 });

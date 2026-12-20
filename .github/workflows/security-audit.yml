@@ -63,6 +63,17 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Enable bubblewrap when the runner allows it
+        continue-on-error: true
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then
+            sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict || true
+          fi
+          bwrap --die-with-parent --unshare-pid --ro-bind / / --dev /dev --proc /proc -- /bin/true
+
       - name: Checkout external third-party repository (if specified)
         if: ${{ inputs.target_repo != '' }}
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

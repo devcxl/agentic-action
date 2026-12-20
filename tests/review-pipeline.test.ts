@@ -810,4 +810,60 @@ process.stdout.write(JSON.stringify({ type: "agent_settled", aborted: false }) +
     };
     expect(manifest.files.map((f) => f.path)).toEqual(["src/b.ts"]);
   });
+
+  it("hides workspace .env from the Pi subprocess and restores it after review", async () => {
+    const repoDir = join(workDir, "secret-repo");
+    mkdirSync(join(repoDir, "src"), { recursive: true });
+    const git = (args: string[]) => execFileSync("git", args, { cwd: repoDir, stdio: "ignore" });
+    git(["init", "-q"]);
+    git(["config", "user.email", "test@example.com"]);
+    git(["config", "user.name", "test"]);
+    git(["checkout", "-q", "-b", "main"]);
+    writeFileSync(join(repoDir, "src/index.ts"), "export const x = 1;\n", "utf8");
+    writeFileSync(join(repoDir, ".env"), "TOKEN=workspace-secret-value\n", "utf8");
+    git(["add", "-A"]);
+    git(["commit", "-qm", "base"]);
+    const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir, encoding: "utf8" }).trim();
+    writeFileSync(join(repoDir, "src/index.ts"), "export const x = 2;\n", "utf8");
+    git(["add", "-A"]);
+    git(["commit", "-qm", "head"]);
+
+    const flag = join(workDir, "env-visibility.txt");
+    const fakePi = join(workDir, "fake-pi-secret.mjs");
+    writeFileSync(
+      fakePi,
+      `#!/usr/bin/env node
+import { existsSync, writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(flag)}, existsSync(".env") ? "visible" : "hidden");
+const ev = {
+  type: "tool_execution_end",
+  toolName: "submit_review",
+  isError: false,
+  result: { details: { summary: "clean", verdict: "approve", findings: [] } }
+};
+process.stdout.write(JSON.stringify(ev) + "\\n");
+process.stdout.write(JSON.stringify({ type: "agent_settled", aborted: false }) + "\\n");
+`,
+      { encoding: "utf8", mode: 0o755 },
+    );
+
+    const code = await runPrReview(
+      {
+        PATH: process.env.PATH,
+        PI_BIN: fakePi,
+        RUNNER_TEMP: workDir,
+        INPUT_MODEL: "gpt-4o",
+        INPUT_PROVIDER: "openai",
+        INPUT_API_KEY: "sk-test-secret-key-12345",
+        INPUT_BASE_SHA: baseSha,
+        INPUT_PR_NUMBER: "18",
+        INPUT_POST_COMMENT: "false",
+        INPUT_LINK_ISSUES: "false",
+      },
+      { cwd: repoDir },
+    );
+    expect(code).toBe(ExitCode.Ok);
+    expect(readFileSync(flag, "utf8")).toBe("hidden");
+    expect(readFileSync(join(repoDir, ".env"), "utf8")).toContain("workspace-secret-value");
+  });
 });

@@ -245,6 +245,7 @@ export async function executeReviewChunks(params: {
         baseDelayMs: 1500,
         sleepImpl,
         secretValues,
+        writablePaths: [contextDir],
       });
 
       agentDurations.push(...durationsMs);
