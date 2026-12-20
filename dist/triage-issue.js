@@ -8028,7 +8028,7 @@ import {
   statSync,
   writeFileSync
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 function writeRunResult(artifactDir, result, secretValues = []) {
   mkdirSync(artifactDir, { recursive: true });
   const filePath = join(artifactDir, "result.json");

@@ -9,7 +9,7 @@
 > **版本与迁移说明**：
 > - `@v1` / `@v1.0.0` / `@main` 均指向当前架构（见 [architecture-v2.md](docs/architecture-v2.md) 与 [triage-design.md](docs/triage-design.md)）：默认开启 `--no-approve` 与 `--no-mcp`（不信任被审工作区 `.pi` 配置），退出码为正交枚举（`0` Ok、`10` GateFailed、`20` InvalidReport、`30` Infrastructure）。
 > - 早期 `v1` / `v2` 双线路 tag 已删除，现统一以 `v1.0.0` 发布。
-> - **行为收紧（相对早期 v1.0.0 构建）**：`pr-review` / `security-audit` 仅允许只读工具；`post_comment=true` 且评论发布失败时返回退出码 `30`；默认将 lockfile 纳入审查。
+> - **行为收紧（相对早期 v1.0.0 构建）**：`pr-review` / `security-audit` 仅允许只读工具；`post_comment=true` 且评论发布失败时返回退出码 `30`；默认将 lockfile 纳入审查；审查结果必须来自 `submit_review`，不再从散文中提取 JSON；非法 `severity` / `category` 直接失败；`verdict=request_changes` 在 `fail_on != none` 时触发门禁失败。
 
 ---
 

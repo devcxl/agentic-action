@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,7 +38,11 @@ import {
 import { resolveIssuePrLinkage } from "./review-pr-linkage.ts";
 import { executeReviewChunks } from "./review-pr-runner.ts";
 
-export { buildReviewPrompt } from "./review-pr-linkage.ts";
+export {
+  buildReviewPrompt,
+  BUILTIN_REVIEW_SYSTEM_PROMPT,
+  BUILTIN_SECURITY_AUDIT_SYSTEM_PROMPT,
+} from "./review-pr-linkage.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 function resolveDefaultActionRoot(): string {
@@ -231,6 +235,15 @@ export async function runPrReview(
     );
   }
   mkdirSync(contextDir, { recursive: true });
+  for (const stale of [
+    "report.json",
+    "review-comment.md",
+    "pi-raw-output.txt",
+    "result.json",
+  ]) {
+    rmSync(join(contextDir, stale), { force: true });
+  }
+  rmSync(join(contextDir, "chunks"), { recursive: true, force: true });
 
   let failOn;
   try {
@@ -350,7 +363,15 @@ export async function runPrReview(
   const chunkPlan = planChunks(inventory, { maxChunks, maxChunkLines, maxChunkBytes });
 
   const credsAvailable = hasModelCredentials(
-    { apiKey: env.INPUT_API_KEY, provider: env.INPUT_PROVIDER, model: env.INPUT_MODEL },
+    {
+      apiKey: env.INPUT_API_KEY,
+      provider: env.INPUT_PROVIDER,
+      model: env.INPUT_MODEL,
+      envAllow: (env.INPUT_ENV_ALLOW || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    },
     env,
   );
 
@@ -439,26 +460,33 @@ export async function runPrReview(
   const commentFile = join(contextDir, "review-comment.md");
   const rawResultFile = join(contextDir, "pi-raw-output.txt");
 
-  const { chunkReports, agentDurations, mergedUsage } =
-    chunkPlan.plannedChunks === 0
-      ? { chunkReports: [], agentDurations: [], mergedUsage: undefined }
-      : await executeReviewChunks({
-          cwd,
-          actionRoot,
-          env,
-          prNumber,
-          contextDir,
-          reportFile,
-          rawResultFile,
-          chunkPlan,
-          reviewPlan,
-          configuredThinking,
-          concurrency,
-          githubToken,
-          secretValues,
-          logger,
-          sleepImpl: options.sleepImpl,
-        });
+  let chunkReports;
+  let agentDurations;
+  let mergedUsage;
+  try {
+    ({ chunkReports, agentDurations, mergedUsage } =
+      chunkPlan.plannedChunks === 0
+        ? { chunkReports: [], agentDurations: [], mergedUsage: undefined }
+        : await executeReviewChunks({
+            cwd,
+            actionRoot,
+            env,
+            prNumber,
+            contextDir,
+            reportFile,
+            rawResultFile,
+            chunkPlan,
+            reviewPlan,
+            configuredThinking,
+            concurrency,
+            githubToken,
+            secretValues,
+            logger,
+            sleepImpl: options.sleepImpl,
+          }));
+  } catch (err) {
+    return failInfra(err instanceof Error ? err.message : String(err));
+  }
 
   let finalReport: ReviewReport;
   let gateExitCode: ExitCode;
@@ -625,8 +653,19 @@ if (
       process.exitCode = code;
     })
     .catch((error) => {
+      const secretValues = collectSensitiveValues(process.env, [
+        process.env.INPUT_API_KEY,
+        process.env.INPUT_GITHUB_TOKEN,
+        process.env.GITHUB_TOKEN,
+        process.env.GH_TOKEN,
+        process.env.INPUT_TYPESAFE_API_KEY,
+        process.env.TYPESAFE_API_KEY,
+      ]);
       process.stderr.write(
-        `[pr-review] 错误: ${error instanceof Error ? error.message : String(error)}\n`,
+        redactText(
+          `[pr-review] 错误: ${error instanceof Error ? error.message : String(error)}\n`,
+          secretValues,
+        ),
       );
       process.exitCode = ExitCode.Infrastructure;
     });

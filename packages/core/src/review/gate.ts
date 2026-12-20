@@ -62,6 +62,16 @@ export function decideGate(
     };
   }
 
+  if (failOn !== "none" && report.verdict === "request_changes") {
+    return {
+      exitCode: ExitCode.GateFailed,
+      passed: false,
+      verdict: report.verdict,
+      hitSeverities: [],
+      reason: "verdict=request_changes",
+    };
+  }
+
   return {
     exitCode: ExitCode.Ok,
     passed: true,
