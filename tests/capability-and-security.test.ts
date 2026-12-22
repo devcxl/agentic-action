@@ -10,7 +10,7 @@ import {
   isShellEnabledInPolicy,
   redactText,
 } from "@agentic-action/core";
-import { scrubGitCredentials } from "@agentic-action/adapters";
+import { resolveTrustedPromptText, scrubGitCredentials } from "@agentic-action/adapters";
 import { setupPiConfig } from "@agentic-action/actions";
 
 describe("CapabilityPolicy, SandboxSpec & Security (P0 / P1)", () => {
@@ -181,5 +181,13 @@ describe("CapabilityPolicy, SandboxSpec & Security (P0 / P1)", () => {
     expect(res.installedExtensions).toContain("halfcabbage.ts");
     expect(res.installedExtensions).not.toContain("submit-review.ts");
     expect(res.installedExtensions).not.toContain("web-search.ts");
+  });
+
+  it("resolveTrustedPromptText refuses to read prompt files from the workspace root", () => {
+    writeFileSync(join(workDir, "ws-prompt.md"), "from workspace\n", "utf8");
+    expect(() => resolveTrustedPromptText("ws-prompt.md", join(workDir, "action-root"))).toThrow(
+      /Action 目录/,
+    );
+    expect(resolveTrustedPromptText("inline review rules", workDir)).toBe("inline review rules");
   });
 });

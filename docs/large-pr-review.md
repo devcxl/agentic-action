@@ -38,7 +38,7 @@ HTTP 406 Not Acceptable
    - 子进程环境采用严格白名单：仅放行基础系统变量与当前模型 Provider 密钥，`GITHUB_TOKEN`、`GH_TOKEN`、`TYPESAFE_API_KEY`、`INPUT_*` 一律不进入子进程。
    - 评论与 Summary 发布前经过已知敏感值精确子串脱敏。
 5. **结构化工具契约（`submit_review`）与双覆盖率**：
-   - 审查结果通过 `submit_review` 工具回传，不再依赖从散文中正则抠取 JSON。
+   - 审查结果必须通过 `submit_review` 工具回传；未调用该工具或 schema 校验失败时返回 `InvalidReport`，不再从散文中提取 JSON。
    - 区分 `plannedCoverage`（相对 `max_chunks` 裁剪后的计划）与 `totalCoverage`（相对整個 PR 全部 diff）。未达到 `totalCoverage === 1` 时，`verdict` 最高为 `comment`，不会给出 `approve`。
 6. **门禁退出码契约**：
    - `0` (`Ok`)：通过门禁，或无密钥时优雅跳过（`verdict=skipped`）

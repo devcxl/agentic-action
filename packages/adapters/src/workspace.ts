@@ -6,14 +6,14 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import type {
   ChunkPlan,
   ChunkReport,
   DiffInventory,
   RunResult,
 } from "@agentic-action/contracts";
-import { redactText } from "@agentic-action/core";
+import { isPathEscaping, redactText } from "@agentic-action/core";
 import type { GitHubIssueData } from "./github.ts";
 
 export {
@@ -36,6 +36,43 @@ export function resolveTextOrFile(value?: string, cwd = process.cwd()): string {
     // fallback to inline text
   }
   return value;
+}
+
+function looksLikeFilePath(value: string): boolean {
+  if (!value || value.includes("\n") || /\s/.test(value)) return false;
+  return (
+    value.includes("/") ||
+    value.includes("\\") ||
+    /\.(md|txt|markdown)$/i.test(value)
+  );
+}
+
+/**
+ * Resolve review/audit prompt overrides without reading files from the PR workspace.
+ * Inline text is accepted as-is. Path-like values may only resolve under actionRoot.
+ */
+export function resolveTrustedPromptText(
+  value: string | undefined,
+  actionRoot: string,
+): string {
+  if (!value) return "";
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (trimmed.includes("\n") || !looksLikeFilePath(trimmed)) {
+    return value;
+  }
+
+  const candidate = resolve(actionRoot, trimmed);
+  const rel = relative(actionRoot, candidate).split("\\").join("/");
+  if (!rel || isPathEscaping(rel)) {
+    throw new Error(`审查提示词文件超出 Action 目录边界: ${trimmed}`);
+  }
+  if (existsSync(candidate) && statSync(candidate).isFile()) {
+    return readFileSync(candidate, "utf8");
+  }
+  throw new Error(
+    `审查提示词路径必须位于 Action 目录内，禁止从被审工作区读取: ${trimmed}`,
+  );
 }
 
 export function parseContextFiles(raw?: string, cwd = process.cwd()): string[] {
@@ -317,11 +354,16 @@ function renderContextDoc(
 export function writeChunkReport(
   contextDir: string,
   chunkReport: ChunkReport,
+  secretValues: readonly string[] = [],
 ): string {
   const chunksDir = join(contextDir, "chunks");
   mkdirSync(chunksDir, { recursive: true });
   const filePath = join(chunksDir, `${chunkReport.chunkIndex}.report.json`);
-  writeFileSync(filePath, `${JSON.stringify(chunkReport, null, 2)}\n`, "utf8");
+  writeFileSync(
+    filePath,
+    redactText(`${JSON.stringify(chunkReport, null, 2)}\n`, secretValues),
+    "utf8",
+  );
   return filePath;
 }
 

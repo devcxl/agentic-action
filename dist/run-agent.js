@@ -402,11 +402,35 @@ function isTransientErrorMessage(msg) {
     msg
   );
 }
+function createRedactingLineWriter(dest, secretValues) {
+  const decoder = new StringDecoder("utf8");
+  let remainder = "";
+  return {
+    write(chunk) {
+      remainder += decoder.write(chunk);
+      const parts = remainder.split("\n");
+      remainder = parts.pop() ?? "";
+      for (const line of parts) {
+        dest.write(`${redactText(line, secretValues)}
+`);
+      }
+    },
+    end() {
+      remainder += decoder.end();
+      if (remainder) {
+        dest.write(redactText(remainder, secretValues));
+      }
+    }
+  };
+}
 async function runPiSubprocess(sandbox, options = {}) {
   const piBin = options.piBin || "pi";
   const cwd = options.cwd ?? process.cwd();
   const mode = options.mode ?? (sandbox.argv.includes("json") ? "json" : "text");
   const streamToStdout = options.streamToStdout ?? mode === "text";
+  const secretValues = options.secretValues ?? [];
+  const stdoutWriter = streamToStdout ? createRedactingLineWriter(process.stdout, secretValues) : void 0;
+  const stderrWriter = createRedactingLineWriter(process.stderr, secretValues);
   const usage = createEmptyUsage();
   const toolSubmissions = {};
   const recordedToolCallIds = /* @__PURE__ */ new Set();
@@ -532,7 +556,7 @@ async function runPiSubprocess(sandbox, options = {}) {
     const child = spawn(piBin, sandbox.argv, {
       cwd,
       env: sandbox.env,
-      stdio: ["ignore", "pipe", "inherit"]
+      stdio: ["ignore", "pipe", "pipe"]
     });
     let timer;
     let killTimer;
@@ -566,10 +590,13 @@ async function runPiSubprocess(sandbox, options = {}) {
       options.signal?.removeEventListener("abort", onAbort);
       reject(err);
     });
+    child.stderr?.on("data", (chunk) => {
+      stderrWriter.write(chunk);
+    });
     child.stdout.on("data", (chunk) => {
       rawChunks.push(chunk);
-      if (streamToStdout) {
-        process.stdout.write(chunk);
+      if (stdoutWriter) {
+        stdoutWriter.write(chunk);
       }
       if (mode === "json") {
         lineRemainder += decoder.write(chunk);
@@ -593,6 +620,8 @@ async function runPiSubprocess(sandbox, options = {}) {
           processJsonLine(remainder);
         }
       }
+      stdoutWriter?.end();
+      stderrWriter.end();
       if (signal && !timedOut) {
         aborted = true;
       }
@@ -625,7 +654,7 @@ import {
   statSync,
   writeFileSync
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 function resolveTextOrFile(value, cwd = process.cwd()) {
   if (!value) return "";
   const trimmed = value.trim();
@@ -770,7 +799,8 @@ async function runAgent(inputs, options = {}) {
     cwd,
     mode: inputs.mode || "text",
     timeoutMs: options.timeoutMs ?? inputs.timeoutMs,
-    streamToStdout: options.streamToStdout ?? true
+    streamToStdout: options.streamToStdout ?? true,
+    secretValues
   });
   const agentDuration = Date.now() - agentStart;
   const redactedOutput = redactText(streamRes.stdout, secretValues);

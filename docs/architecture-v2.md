@@ -136,7 +136,7 @@ export interface SandboxSpec {
 3. 评论发布与 Step Summary 写入前，统一用已知敏感值集合（当前进程中的 `GITHUB_TOKEN`、`INPUT_*`、放行的 `*_KEY` 的**实际值**，长度 ≥ 8）做精确子串脱敏，防止通过评论外带。
 4. 路径与网络级隔离（限制 `read` 只读特定目录、禁网）需要 OS 沙箱（如 `bwrap`），不在 `CapabilityPolicy` 中假装支持；若有需要单独作为容器化方案评估。
 
-**结构化输出**：审查阶段通过内置扩展注册 `submit_review` 工具（JSON Schema `parameters`），并在 `CapabilityPolicy.tools` 中显式加入 `submit_review`（`--tools` 是精确白名单，未列出的扩展工具不会暴露给模型）。运行侧用 `pi --mode json` 按 LF 切分读取 JSONL 事件流（不用 `readline`，见 pi 文档 `json.md`），等待 `agent_settled`。工具在 `execute()` 中把校验后的负载写入 `details`，读取侧从 `turn_end.toolResults` 的 `ToolResultMessage.details`（或 `tool_execution_end.result.details`）提取。清理层不再需要 `extractJsonReport`。
+**结构化输出**：审查阶段通过内置扩展注册 `submit_review` 工具（JSON Schema `parameters`），并在 `CapabilityPolicy.tools` 中显式加入 `submit_review`（`--tools` 是精确白名单，未列出的扩展工具不会暴露给模型）。运行侧用 `pi --mode json` 按 LF 切分读取 JSONL 事件流（不用 `readline`，见 pi 文档 `json.md`），等待 `agent_settled`。工具在 `execute()` 中把校验后的负载写入 `details`，读取侧从 `turn_end.toolResults` 的 `ToolResultMessage.details`（或 `tool_execution_end.result.details`）提取。生产路径不再调用 `extractJsonReport`；没有合法 `submit_review` 时返回 `InvalidReport`。
 
 **结果信封与退出码**
 

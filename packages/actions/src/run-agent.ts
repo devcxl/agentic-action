@@ -154,6 +154,7 @@ export async function runAgent(
     mode: inputs.mode || "text",
     timeoutMs: options.timeoutMs ?? inputs.timeoutMs,
     streamToStdout: options.streamToStdout ?? true,
+    secretValues,
   });
   const agentDuration = Date.now() - agentStart;
 

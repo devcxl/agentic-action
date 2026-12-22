@@ -11,7 +11,6 @@ import type {
 import {
   buildSandboxSpec,
   deriveCapabilityPolicy,
-  extractJsonReport,
   isPathEscaping,
   redactText,
   toChunkReport,
@@ -20,7 +19,7 @@ import {
 import {
   createEmptyUsage,
   parseContextFiles,
-  resolveTextOrFile,
+  resolveTrustedPromptText,
   runPiWithRetry,
   writeChunkReport,
   type Logger,
@@ -154,12 +153,18 @@ export async function executeReviewChunks(params: {
     env,
   });
 
-  const userAppendPrompt = resolveTextOrFile(env.INPUT_APPEND_SYSTEM_PROMPT, cwd);
+  const userAppendPrompt = resolveTrustedPromptText(
+    env.INPUT_APPEND_SYSTEM_PROMPT,
+    actionRoot,
+  );
   const combinedAppendPrompt = userAppendPrompt
     ? `${baseReviewContract}\n\n${userAppendPrompt}`
     : baseReviewContract;
 
-  const systemPrompt = resolveTextOrFile(env.INPUT_SYSTEM_PROMPT, cwd);
+  const systemPrompt = resolveTrustedPromptText(
+    env.INPUT_SYSTEM_PROMPT,
+    actionRoot,
+  );
   const contextFiles = parseContextFiles(env.INPUT_CONTEXT_FILES, cwd);
 
   const userToolsRaw = (env.INPUT_TOOLS || "read,grep,find,ls")
@@ -239,6 +244,7 @@ export async function executeReviewChunks(params: {
         maxRetries: 2,
         baseDelayMs: 1500,
         sleepImpl,
+        secretValues,
       });
 
       agentDurations.push(...durationsMs);
@@ -253,7 +259,7 @@ export async function executeReviewChunks(params: {
         try {
           const validated = validateSubmitReviewInput(lastSubmission);
           const chunkRep = toChunkReport(chunk.index, validated, chunk.files.length);
-          writeChunkReport(contextDir, chunkRep);
+          writeChunkReport(contextDir, chunkRep, secretValues);
           chunkReports.push(chunkRep);
           continue;
         } catch (valErr) {
@@ -263,32 +269,9 @@ export async function executeReviewChunks(params: {
         }
       }
 
-      try {
-        const fallbackSource = existsSync(reportFile)
-          ? readFileSync(reportFile, "utf8")
-          : (piRes.textOutput || piRes.stdout);
-        if (fallbackSource && fallbackSource.trim()) {
-          const extracted = extractJsonReport(fallbackSource);
-          const validated = validateSubmitReviewInput({
-            summary: extracted.summary ?? "完成审查",
-            verdict:
-              extracted.verdict === "approve" ||
-              extracted.verdict === "comment" ||
-              extracted.verdict === "request_changes"
-                ? extracted.verdict
-                : "comment",
-            findings: Array.isArray(extracted.findings) ? extracted.findings : [],
-            files_reviewed: chunk.files.length,
-          });
-          const chunkRep = toChunkReport(chunk.index, validated, chunk.files.length);
-          writeChunkReport(contextDir, chunkRep);
-          chunkReports.push(chunkRep);
-        }
-      } catch (err) {
-        logger.warn(
-          `Chunk #${chunk.index} 未产出有效结构化报告: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
+      logger.warn(
+        `Chunk #${chunk.index} 未调用 submit_review 或未产出有效结构化报告`,
+      );
     }
   };
 

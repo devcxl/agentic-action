@@ -13,19 +13,21 @@ function normalizeFinding(item: unknown, index = 0): Finding {
     string,
     unknown
   >;
-  const rawSeverity = String(obj.severity ?? "medium").toLowerCase();
-  const severity: Severity = (SEVERITY_ORDER as readonly string[]).includes(
-    rawSeverity,
-  )
-    ? (rawSeverity as Severity)
-    : "medium";
+  const rawSeverity = String(obj.severity ?? "").toLowerCase();
+  if (!(SEVERITY_ORDER as readonly string[]).includes(rawSeverity)) {
+    throw new Error(
+      `submit_review schema 校验失败: findings[${index}].severity 必须为 critical|high|medium|low，实际为 ${String(obj.severity)}`,
+    );
+  }
+  const severity = rawSeverity as Severity;
 
-  const rawCategory = String(obj.category ?? "other").toLowerCase();
-  const category: Category = (CATEGORIES as readonly string[]).includes(
-    rawCategory,
-  )
-    ? (rawCategory as Category)
-    : "other";
+  const rawCategory = String(obj.category ?? "").toLowerCase();
+  if (!(CATEGORIES as readonly string[]).includes(rawCategory)) {
+    throw new Error(
+      `submit_review schema 校验失败: findings[${index}].category 非法，实际为 ${String(obj.category)}`,
+    );
+  }
+  const category = rawCategory as Category;
 
   const lineNum = Number(obj.line);
   return {

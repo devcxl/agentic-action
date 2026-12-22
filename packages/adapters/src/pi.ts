@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import type { AgentUsage, SandboxSpec } from "@agentic-action/contracts";
+import { redactText } from "@agentic-action/core";
 import { computeBackoffDelayMs, defaultSleep } from "./retry.ts";
 
 export interface PiStreamResult {
@@ -88,6 +89,31 @@ export interface RunPiOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
   streamToStdout?: boolean;
+  secretValues?: readonly string[];
+}
+
+function createRedactingLineWriter(
+  dest: NodeJS.WriteStream,
+  secretValues: readonly string[],
+): { write(chunk: Buffer): void; end(): void } {
+  const decoder = new StringDecoder("utf8");
+  let remainder = "";
+  return {
+    write(chunk: Buffer) {
+      remainder += decoder.write(chunk);
+      const parts = remainder.split("\n");
+      remainder = parts.pop() ?? "";
+      for (const line of parts) {
+        dest.write(`${redactText(line, secretValues)}\n`);
+      }
+    },
+    end() {
+      remainder += decoder.end();
+      if (remainder) {
+        dest.write(redactText(remainder, secretValues));
+      }
+    },
+  };
 }
 
 export async function runPiSubprocess(
@@ -98,6 +124,11 @@ export async function runPiSubprocess(
   const cwd = options.cwd ?? process.cwd();
   const mode = options.mode ?? (sandbox.argv.includes("json") ? "json" : "text");
   const streamToStdout = options.streamToStdout ?? mode === "text";
+  const secretValues = options.secretValues ?? [];
+  const stdoutWriter = streamToStdout
+    ? createRedactingLineWriter(process.stdout, secretValues)
+    : undefined;
+  const stderrWriter = createRedactingLineWriter(process.stderr, secretValues);
 
   const usage = createEmptyUsage();
   const toolSubmissions: Record<string, unknown[]> = {};
@@ -256,7 +287,7 @@ export async function runPiSubprocess(
     const child = spawn(piBin, sandbox.argv, {
       cwd,
       env: sandbox.env,
-      stdio: ["ignore", "pipe", "inherit"],
+      stdio: ["ignore", "pipe", "pipe"],
     });
 
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -297,10 +328,14 @@ export async function runPiSubprocess(
       reject(err);
     });
 
+    child.stderr?.on("data", (chunk: Buffer) => {
+      stderrWriter.write(chunk);
+    });
+
     child.stdout.on("data", (chunk: Buffer) => {
       rawChunks.push(chunk);
-      if (streamToStdout) {
-        process.stdout.write(chunk);
+      if (stdoutWriter) {
+        stdoutWriter.write(chunk);
       }
       if (mode === "json") {
         lineRemainder += decoder.write(chunk);
@@ -325,6 +360,8 @@ export async function runPiSubprocess(
           processJsonLine(remainder);
         }
       }
+      stdoutWriter?.end();
+      stderrWriter.end();
       if (signal && !timedOut) {
         aborted = true;
       }
