@@ -7718,14 +7718,6 @@ function isPathEscaping(rel) {
 // packages/core/src/review/budget.ts
 var NUL = "\0";
 var DEFAULT_EXCLUDES = [
-  "**/package-lock.json",
-  "**/pnpm-lock.yaml",
-  "**/yarn.lock",
-  "**/bun.lockb",
-  "**/Cargo.lock",
-  "**/poetry.lock",
-  "**/go.sum",
-  "**/composer.lock",
   "**/*.min.js",
   "**/*.min.css",
   "**/*.map",
@@ -10305,7 +10297,7 @@ var BUILTIN_REVIEW_SYSTEM_PROMPT = `# PR \u4EE3\u7801\u5BA1\u67E5\u4EFB\u52A1\uF
 1. \u7B2C\u4E00\u8F6E\u76F4\u63A5\u5E76\u884C \`read\` \u6307\u4EE4\u4E2D\u7ED9\u51FA\u7684\u9884\u5408\u5E76\u5206\u5757\u8865\u4E01 \`<CONTEXT_DIR>/chunks/chunk-00X.patch\` \u4E0E \`<CONTEXT_DIR>/REVIEW_CONTEXT.md\`\u3002\`chunk-00X.patch\` \u5DF2\u5185\u8054\u672C\u5206\u5757\u6240\u6709\u975E\u8D85\u5927\u6587\u4EF6\u7684\u5B8C\u6574 diff\uFF0C**\u65E0\u9700\u9010\u4E2A\u8BFB\u53D6 \`patches/*.patch\`**\u3002
 2. \u4EC5\u5F53 \`chunk-00X.patch\` \u4E2D\u6807\u6CE8\u67D0\u6587\u4EF6\u4E3A \`OVERSIZED\` \u65F6\uFF0C\u624D\u6309\u63D0\u793A\u7528 \`offset\` / \`limit\` \u5206\u9875\u8BFB\u53D6\u5BF9\u5E94\u7684\u5355\u6587\u4EF6 patch\uFF08\u5FC5\u987B\u8BFB\u5B8C\uFF0C\u5206\u9875\u8BFB\u53D6\u4E0D\u8BA1\u5165\u989D\u5916\u8F6E\u6B21\uFF09\u3002
 3. **\u4E25\u683C\u63A7\u5236\u989D\u5916\u63A2\u67E5\u8F6E\u6B21**\uFF1A\u9664\u8BFB\u53D6 \`chunk-00X.patch\`\u3001\`REVIEW_CONTEXT.md\` \u53CA\u5FC5\u8981\u7684 \`OVERSIZED\` \u5206\u9875\u5916\uFF0C\u6700\u591A\u518D\u505A 1\u20132 \u8F6E\u5B9A\u70B9 \`read\` \u5BF9\u7167 \`<CONTEXT_DIR>/base/\` \u6216\u5DE5\u4F5C\u533A\u540C\u540D\u6587\u4EF6\u3002\u603B\u5DE5\u5177\u8F6E\u6B21\u63A7\u5236\u5728 3 \u8F6E\u4EE5\u5185\uFF0C\u968F\u540E\u7ACB\u5373\u8C03\u7528 \`submit_review\` \u63D0\u4EA4\u7ED3\u679C\u3002
-4. \u4E25\u7981\u6267\u884C \`gh pr diff\`\uFF1B\u88AB \`skipped\` \u6392\u9664\u7684\u6587\u4EF6\u4E0D\u5728\u5BA1\u67E5\u8303\u56F4\u5185\u3002\u4E25\u7981\u4FEE\u6539\u5DE5\u4F5C\u533A\u4E2D\u7684\u4EFB\u4F55\u4EE3\u7801\u3002
+4. \u4E25\u7981\u6267\u884C \`gh pr diff\`\uFF1B\u88AB \`skipped\` \u6392\u9664\u7684\u6587\u4EF6\u4E0D\u5728\u5BA1\u67E5\u8303\u56F4\u5185\u3002lockfile \u53D8\u66F4\u5C5E\u4E8E\u5BA1\u67E5\u8303\u56F4\u3002\u4E25\u7981\u4FEE\u6539\u5DE5\u4F5C\u533A\u4E2D\u7684\u4EFB\u4F55\u4EE3\u7801\u3002
 
 ## \u6838\u67E5\u6E05\u5355\u4E0E\u4E25\u91CD\u7EA7\u522B\uFF08Check Categories & Severity\uFF09
 1. **\u5B89\u5168\u9690\u60A3\uFF08CRITICAL / P0\uFF09**\uFF1A\u786C\u7F16\u7801\u5BC6\u94A5/Token/\u51ED\u636E\u3001\u547D\u4EE4/SQL/\u6A21\u677F\u6CE8\u5165\u3001XSS/SSRF/\u53CD\u5E8F\u5217\u5316\u6F0F\u6D1E\u3001\u7F3A\u5931\u4E0D\u53EF\u4FE1\u8F93\u5165\u6821\u9A8C\u3001\u5F15\u5165\u98CE\u9669\u4F9D\u8D56\u3001\u8DEF\u5F84\u7A7F\u8D8A\u3002
@@ -10739,7 +10731,7 @@ function resolveDefaultActionRoot() {
   return resolve6(__dirname, "../../..");
 }
 var REPO_ROOT = resolveDefaultActionRoot();
-var ALLOWED_SECURITY_AUDIT_TOOLS = /* @__PURE__ */ new Set([
+var ALLOWED_REVIEW_TOOLS = /* @__PURE__ */ new Set([
   "read",
   "grep",
   "find",
@@ -10874,15 +10866,13 @@ async function runPrReview(env = process.env, options = {}) {
       `\u975E\u6CD5 audit_mode: ${env.INPUT_AUDIT_MODE}\uFF08\u4EC5\u652F\u6301 auto\u3001codebase\u3001diff\uFF09`
     );
   }
-  const isSecurityAudit = env.INPUT_SECURITY_AUDIT === "true" || auditModeRaw === "codebase" || (env.INPUT_DEFAULT_PROMPT_FILE || "").includes("security-audit") || (env.INPUT_REPORT_TITLE || "").includes("\u5B89\u5168\u5BA1\u8BA1") || (env.INPUT_COMMENT_MARKER || "").includes("security-audit");
-  if (isSecurityAudit) {
-    const rawTools = (env.INPUT_TOOLS || "read,grep,find,ls").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-    for (const tool of rawTools) {
-      if (!ALLOWED_SECURITY_AUDIT_TOOLS.has(tool)) {
-        return failInfra(
-          `\u5B89\u5168\u5BA1\u8BA1\u6A21\u5F0F\u4EC5\u5141\u8BB8\u53EA\u8BFB\u5DE5\u5177\uFF08read, grep, find, ls\uFF09\uFF0C\u4E0D\u652F\u6301\u975E\u767D\u540D\u5355\u5DE5\u5177: ${tool}`
-        );
-      }
+  const isSecurityAudit = env.INPUT_SECURITY_AUDIT === "true" || auditModeRaw === "codebase";
+  const rawTools = (env.INPUT_TOOLS || "read,grep,find,ls").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  for (const tool of rawTools) {
+    if (!ALLOWED_REVIEW_TOOLS.has(tool)) {
+      return failInfra(
+        `${isSecurityAudit ? "\u5B89\u5168\u5BA1\u8BA1" : "PR \u5BA1\u67E5"}\u4EC5\u5141\u8BB8\u53EA\u8BFB\u5DE5\u5177\uFF08read, grep, find, ls\uFF09\uFF0C\u4E0D\u652F\u6301\u975E\u767D\u540D\u5355\u5DE5\u5177: ${tool}`
+      );
     }
   }
   if (isPathEscaping(relTarget)) {
@@ -11117,6 +11107,7 @@ async function runPrReview(env = process.env, options = {}) {
     `## ${reportTitle}`
   );
   let publishMs;
+  let publishError;
   if (postComment && prNumber && repo && githubToken && commentMarkdown) {
     const pubStart = Date.now();
     try {
@@ -11131,9 +11122,16 @@ async function runPrReview(env = process.env, options = {}) {
         sleepImpl: options.sleepImpl
       });
     } catch (pubErr) {
-      logger.warn(`\u53D1\u5E03 PR \u8BC4\u8BBA\u5931\u8D25: ${pubErr instanceof Error ? pubErr.message : String(pubErr)}`);
+      publishError = redactText(
+        `\u53D1\u5E03 PR \u8BC4\u8BBA\u5931\u8D25: ${pubErr instanceof Error ? pubErr.message : String(pubErr)}`,
+        secretValues
+      );
+      logger.error(publishError);
     }
     publishMs = Date.now() - pubStart;
+  }
+  if (publishError) {
+    gateExitCode = 30 /* Infrastructure */;
   }
   const statusMap = {
     [0 /* Ok */]: "ok",
@@ -11164,7 +11162,8 @@ async function runPrReview(env = process.env, options = {}) {
       ...publishMs !== void 0 ? { publishMs } : {},
       totalMs: Date.now() - startMs
     },
-    ...mergedUsage ? { agentUsage: mergedUsage } : {}
+    ...mergedUsage ? { agentUsage: mergedUsage } : {},
+    ...publishError ? { error: publishError } : {}
   };
   writeRunResult(contextDir, envelope, secretValues);
   writeGitHubOutput(
@@ -11183,7 +11182,11 @@ async function runPrReview(env = process.env, options = {}) {
     env.GITHUB_OUTPUT,
     secretValues
   );
-  if (gateExitCode === 10 /* GateFailed */) {
+  if (publishError) {
+    const prefix = env.PI_SUPPRESS_GH_ANNOTATIONS === "1" ? "[pr-review] " : "::error::";
+    process.stderr.write(`${prefix}${publishError}
+`);
+  } else if (gateExitCode === 10 /* GateFailed */) {
     const prefix = env.PI_SUPPRESS_GH_ANNOTATIONS === "1" ? "[pr-review] " : "::error::";
     process.stderr.write(`${prefix}\u5BA1\u67E5\u53D1\u73B0\u8FBE\u5230\u6216\u9AD8\u4E8E ${failOn} \u7EA7\u522B\u7684\u95EE\u9898\uFF0C\u8BE6\u89C1 PR \u8BC4\u8BBA
 `);

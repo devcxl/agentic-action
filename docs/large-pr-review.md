@@ -34,7 +34,7 @@ HTTP 406 Not Acceptable
 3. **上下文生成在工作区外（`${RUNNER_TEMP}/pi-review-context`）**：避免 `base/` 快照和 `patches/` 污染工作区，也避免 Agent 在工作区执行 `grep` / `find` 时误扫入旧版本快照文件。
 4. **能力先行与单点沙箱策略（`CapabilityPolicy`）**：
    - PR 审查恒定开启 `--no-approve`、`--no-mcp` 与 `defaultProjectTrust: "never"`，忽略被审 PR 工作区内的 `.pi/` 配置与扩展。
-   - 默认工具集仅含 `read,grep,find,ls,submit_review`。
+   - 默认工具集仅含 `read,grep,find,ls,submit_review`；`pr-review` 与 `security-audit` 均拒绝 `bash` 等非白名单工具。
    - 子进程环境采用严格白名单：仅放行基础系统变量与当前模型 Provider 密钥，`GITHUB_TOKEN`、`GH_TOKEN`、`TYPESAFE_API_KEY`、`INPUT_*` 一律不进入子进程。
    - 评论与 Summary 发布前经过已知敏感值精确子串脱敏。
 5. **结构化工具契约（`submit_review`）与双覆盖率**：
@@ -44,4 +44,4 @@ HTTP 406 Not Acceptable
    - `0` (`Ok`)：通过门禁，或无密钥时优雅跳过（`verdict=skipped`）
    - `10` (`GateFailed`)：发现达到或超过 `fail_on` 阈值的问题
    - `20` (`InvalidReport`)：模型未按契约调用 `submit_review` 或未完成计划内的分块（且未开启 `allow_partial`）
-   - `30` (`Infrastructure`)：git / 网络 / 配置等基础设施错误
+   - `30` (`Infrastructure`)：git / 网络 / 配置 / 评论发布失败等基础设施错误

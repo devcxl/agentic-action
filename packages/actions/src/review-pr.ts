@@ -49,7 +49,7 @@ function resolveDefaultActionRoot(): string {
   return resolve(__dirname, "../../..");
 }
 const REPO_ROOT = resolveDefaultActionRoot();
-const ALLOWED_SECURITY_AUDIT_TOOLS = new Set([
+const ALLOWED_REVIEW_TOOLS = new Set([
   "read",
   "grep",
   "find",
@@ -250,23 +250,17 @@ export async function runPrReview(
   }
 
   const isSecurityAudit =
-    env.INPUT_SECURITY_AUDIT === "true" ||
-    auditModeRaw === "codebase" ||
-    (env.INPUT_DEFAULT_PROMPT_FILE || "").includes("security-audit") ||
-    (env.INPUT_REPORT_TITLE || "").includes("安全审计") ||
-    (env.INPUT_COMMENT_MARKER || "").includes("security-audit");
+    env.INPUT_SECURITY_AUDIT === "true" || auditModeRaw === "codebase";
 
-  if (isSecurityAudit) {
-    const rawTools = (env.INPUT_TOOLS || "read,grep,find,ls")
-      .split(",")
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
-    for (const tool of rawTools) {
-      if (!ALLOWED_SECURITY_AUDIT_TOOLS.has(tool)) {
-        return failInfra(
-          `安全审计模式仅允许只读工具（read, grep, find, ls），不支持非白名单工具: ${tool}`,
-        );
-      }
+  const rawTools = (env.INPUT_TOOLS || "read,grep,find,ls")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  for (const tool of rawTools) {
+    if (!ALLOWED_REVIEW_TOOLS.has(tool)) {
+      return failInfra(
+        `${isSecurityAudit ? "安全审计" : "PR 审查"}仅允许只读工具（read, grep, find, ls），不支持非白名单工具: ${tool}`,
+      );
     }
   }
 
@@ -527,6 +521,7 @@ export async function runPrReview(
   );
 
   let publishMs: number | undefined;
+  let publishError: string | undefined;
   if (postComment && prNumber && repo && githubToken && commentMarkdown) {
     const pubStart = Date.now();
     try {
@@ -541,9 +536,17 @@ export async function runPrReview(
         sleepImpl: options.sleepImpl,
       });
     } catch (pubErr) {
-      logger.warn(`发布 PR 评论失败: ${pubErr instanceof Error ? pubErr.message : String(pubErr)}`);
+      publishError = redactText(
+        `发布 PR 评论失败: ${pubErr instanceof Error ? pubErr.message : String(pubErr)}`,
+        secretValues,
+      );
+      logger.error(publishError);
     }
     publishMs = Date.now() - pubStart;
+  }
+
+  if (publishError) {
+    gateExitCode = ExitCode.Infrastructure;
   }
 
   const statusMap: Record<ExitCode, RunResult["status"]> = {
@@ -577,6 +580,7 @@ export async function runPrReview(
       totalMs: Date.now() - startMs,
     },
     ...(mergedUsage ? { agentUsage: mergedUsage } : {}),
+    ...(publishError ? { error: publishError } : {}),
   };
 
   writeRunResult(contextDir, envelope, secretValues);
@@ -598,7 +602,10 @@ export async function runPrReview(
     secretValues,
   );
 
-  if (gateExitCode === ExitCode.GateFailed) {
+  if (publishError) {
+    const prefix = env.PI_SUPPRESS_GH_ANNOTATIONS === "1" ? "[pr-review] " : "::error::";
+    process.stderr.write(`${prefix}${publishError}\n`);
+  } else if (gateExitCode === ExitCode.GateFailed) {
     const prefix = env.PI_SUPPRESS_GH_ANNOTATIONS === "1" ? "[pr-review] " : "::error::";
     process.stderr.write(`${prefix}审查发现达到或高于 ${failOn} 级别的问题，详见 PR 评论\n`);
   } else if (gateExitCode === ExitCode.InvalidReport) {

@@ -247,12 +247,16 @@ describe("Review Pipeline v2: Budget, Merge, Gate & End-to-End (P3)", () => {
 
     expect(inv.filesChangedTotal).toBe(4);
     expect(inv.skipped.binary).toHaveLength(1);
-    expect(inv.skipped.excluded).toHaveLength(2);
-    expect(inv.files).toHaveLength(1);
-    expect(inv.files[0]!.path).toBe("src/renamed a.ts");
-    expect(inv.files[0]!.oldPath).toBe("src/a.ts");
-    expect(inv.files[0]!.status.startsWith("R")).toBe(true);
+    expect(inv.skipped.excluded).toHaveLength(1);
+    expect(inv.files.map((f) => f.path).sort()).toEqual([
+      "package-lock.json",
+      "src/renamed a.ts",
+    ]);
+    const renamed = inv.files.find((f) => f.path === "src/renamed a.ts");
+    expect(renamed!.oldPath).toBe("src/a.ts");
+    expect(renamed!.status.startsWith("R")).toBe(true);
     expect(existsSync(join(outDir, "base/src/a.ts"))).toBe(true);
+    expect(existsSync(join(outDir, "base/package-lock.json"))).toBe(true);
 
     // Shallow clone must fail fast
     const shallowDir = join(workDir, "shallow");
@@ -364,5 +368,146 @@ process.stdout.write(JSON.stringify({ type: "agent_settled", aborted: false }) +
     expect(outText).toContain("verdict=request_changes");
     expect(outText).toContain("findings_count=1");
     expect(outText).toContain(`exit_code=${ExitCode.GateFailed}`);
+  });
+
+  it("returns Infrastructure when post_comment publish fails, while still writing findings to result.json", async () => {
+    const repoDir = join(workDir, "publish-fail-repo");
+    mkdirSync(join(repoDir, "src"), { recursive: true });
+    const git = (args: string[]) => execFileSync("git", args, { cwd: repoDir, stdio: "ignore" });
+    git(["init", "-q"]);
+    git(["config", "user.email", "test@example.com"]);
+    git(["config", "user.name", "test"]);
+    git(["checkout", "-q", "-b", "main"]);
+    writeFileSync(join(repoDir, "src/index.ts"), "export const x = 1;\n", "utf8");
+    git(["add", "-A"]);
+    git(["commit", "-qm", "base"]);
+    const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir, encoding: "utf8" }).trim();
+    writeFileSync(join(repoDir, "src/index.ts"), "export const x = eval('2');\n", "utf8");
+    git(["add", "-A"]);
+    git(["commit", "-qm", "head"]);
+
+    const fakePi = join(workDir, "fake-pi-publish.mjs");
+    writeFileSync(
+      fakePi,
+      `#!/usr/bin/env node
+const ev = {
+  type: "tool_execution_end",
+  toolCallId: "call_rev_pub",
+  toolName: "submit_review",
+  result: {
+    details: {
+      summary: "Detected unsafe eval in src/index.ts",
+      verdict: "request_changes",
+      findings: [
+        {
+          file: "src/index.ts",
+          line: 1,
+          severity: "high",
+          category: "security",
+          title: "Unsafe eval",
+          detail: "eval executes arbitrary code",
+          suggestion: "Remove eval"
+        }
+      ]
+    }
+  },
+  isError: false
+};
+process.stdout.write(JSON.stringify(ev) + "\\n");
+process.stdout.write(JSON.stringify({ type: "agent_settled", aborted: false }) + "\\n");
+`,
+      { encoding: "utf8", mode: 0o755 },
+    );
+
+    const ghOut = join(workDir, "publish_fail_output.txt");
+    writeFileSync(ghOut, "", "utf8");
+    const code = await runPrReview(
+      {
+        PATH: process.env.PATH,
+        PI_BIN: fakePi,
+        PI_SUPPRESS_GH_ANNOTATIONS: "1",
+        RUNNER_TEMP: workDir,
+        GITHUB_OUTPUT: ghOut,
+        GITHUB_REPOSITORY: "devcxl/agentic-action",
+        INPUT_MODEL: "gpt-4o",
+        INPUT_PROVIDER: "openai",
+        INPUT_API_KEY: "sk-test-secret-key-12345",
+        INPUT_BASE_SHA: baseSha,
+        INPUT_PR_NUMBER: "12",
+        INPUT_FAIL_ON: "high",
+        INPUT_POST_COMMENT: "true",
+        INPUT_GITHUB_TOKEN: "ghs-test-token-12345678",
+        INPUT_LINK_ISSUES: "false",
+      },
+      {
+        cwd: repoDir,
+        fetchImpl: (async () =>
+          new Response("upstream unavailable", { status: 503 })) as typeof fetch,
+        sleepImpl: async () => {},
+      },
+    );
+
+    expect(code).toBe(ExitCode.Infrastructure);
+    const outText = readFileSync(ghOut, "utf8");
+    expect(outText).toContain(`exit_code=${ExitCode.Infrastructure}`);
+    expect(outText).toContain("findings_count=1");
+    const resultJson = JSON.parse(
+      readFileSync(join(workDir, "pi-review-context", "result.json"), "utf8"),
+    );
+    expect(resultJson.status).toBe("infrastructure_error");
+    expect(resultJson.findings).toHaveLength(1);
+    expect(String(resultJson.error)).toMatch(/发布 PR 评论失败/);
+  });
+
+  it("rejects non-readonly tools before starting Pi", async () => {
+    const repoDir = join(workDir, "tools-repo");
+    mkdirSync(join(repoDir, "src"), { recursive: true });
+    const git = (args: string[]) => execFileSync("git", args, { cwd: repoDir, stdio: "ignore" });
+    git(["init", "-q"]);
+    git(["config", "user.email", "test@example.com"]);
+    git(["config", "user.name", "test"]);
+    git(["checkout", "-q", "-b", "main"]);
+    writeFileSync(join(repoDir, "src/index.ts"), "export const x = 1;\n", "utf8");
+    git(["add", "-A"]);
+    git(["commit", "-qm", "base"]);
+    const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repoDir, encoding: "utf8" }).trim();
+    writeFileSync(join(repoDir, "src/index.ts"), "export const x = 2;\n", "utf8");
+    git(["add", "-A"]);
+    git(["commit", "-qm", "head"]);
+
+    const marker = join(workDir, "pi-was-started");
+    const fakePi = join(workDir, "fake-pi-should-not-run.mjs");
+    writeFileSync(
+      fakePi,
+      `#!/usr/bin/env node
+import { writeFileSync } from "node:fs";
+writeFileSync(${JSON.stringify(marker)}, "started");
+`,
+      { encoding: "utf8", mode: 0o755 },
+    );
+
+    const ghOut = join(workDir, "tools_output.txt");
+    writeFileSync(ghOut, "", "utf8");
+    const code = await runPrReview(
+      {
+        PATH: process.env.PATH,
+        PI_BIN: fakePi,
+        RUNNER_TEMP: workDir,
+        GITHUB_OUTPUT: ghOut,
+        INPUT_MODEL: "gpt-4o",
+        INPUT_PROVIDER: "openai",
+        INPUT_API_KEY: "sk-test-secret-key-12345",
+        INPUT_BASE_SHA: baseSha,
+        INPUT_PR_NUMBER: "13",
+        INPUT_TOOLS: "read,bash",
+        INPUT_POST_COMMENT: "false",
+        INPUT_LINK_ISSUES: "false",
+      },
+      { cwd: repoDir },
+    );
+
+    expect(code).toBe(ExitCode.Infrastructure);
+    expect(existsSync(marker)).toBe(false);
+    expect(readFileSync(ghOut, "utf8")).toContain(`exit_code=${ExitCode.Infrastructure}`);
   });
 });

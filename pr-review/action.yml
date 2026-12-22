@@ -106,7 +106,7 @@ inputs:
     required: false
     default: ''
   tools:
-    description: 'Allowed tools for the review agent (defaults to strictly read-only: read,grep,find,ls)'
+    description: 'Read-only tools for the review agent (read,grep,find,ls). submit_review is appended automatically. bash and other write/shell tools are rejected.'
     required: false
     default: 'read,grep,find,ls'
   exclude_tools:
