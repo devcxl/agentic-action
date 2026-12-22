@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import type { AgentUsage, SandboxSpec } from "@agentic-action/contracts";
 import { redactText } from "@agentic-action/core";
+import { wrapPiWithBwrap } from "./os-sandbox.ts";
 import { computeBackoffDelayMs, defaultSleep } from "./retry.ts";
 
 export interface PiStreamResult {
@@ -90,6 +91,7 @@ export interface RunPiOptions {
   signal?: AbortSignal;
   streamToStdout?: boolean;
   secretValues?: readonly string[];
+  writablePaths?: readonly string[];
 }
 
 function createRedactingLineWriter(
@@ -283,8 +285,15 @@ export async function runPiSubprocess(
     }
   };
 
+  const wrapped = wrapPiWithBwrap({
+    piBin,
+    argv: sandbox.argv,
+    cwd,
+    writablePaths: options.writablePaths,
+  });
+
   const exitCode = await new Promise<number>((resolveExit, reject) => {
-    const child = spawn(piBin, sandbox.argv, {
+    const child = spawn(wrapped.command, wrapped.argv, {
       cwd,
       env: sandbox.env,
       stdio: ["ignore", "pipe", "pipe"],

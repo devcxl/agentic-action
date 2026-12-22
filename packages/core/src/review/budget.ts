@@ -8,13 +8,15 @@ import type {
 
 const NUL = "\0";
 
-export const DEFAULT_EXCLUDES = [
+export const GENERATED_FILE_EXCLUDES = [
   "**/*.min.js",
   "**/*.min.css",
   "**/*.map",
   "**/__snapshots__/**",
   "**/*.snap",
-  // Credential and secret files
+];
+
+export const SECRET_FILE_EXCLUDES = [
   "**/.env",
   "**/.env.*",
   "**/secrets/**",
@@ -45,6 +47,11 @@ export const DEFAULT_EXCLUDES = [
   "**/.netrc",
   "**/.pypirc",
   "**/.git-credentials",
+];
+
+export const DEFAULT_EXCLUDES = [
+  ...GENERATED_FILE_EXCLUDES,
+  ...SECRET_FILE_EXCLUDES,
 ];
 
 export interface RawNumstatEntry {

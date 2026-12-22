@@ -16,6 +16,7 @@ import {
 } from "@agentic-action/core";
 import {
   createLogger,
+  maskWorkspaceSecrets,
   parseContextFiles,
   resolveTextOrFile,
   runPiSubprocess,
@@ -23,6 +24,7 @@ import {
   writeGitHubOutput,
   writeRunResult,
   writeStepSummary,
+  type PiStreamResult,
 } from "@agentic-action/adapters";
 
 const MAX_OUTPUT_CHARS = 32_768;
@@ -148,14 +150,21 @@ export async function runAgent(
   logger.info(`Executing: ${piBin} ${sandbox.redactedArgv.join(" ")}`);
 
   const agentStart = Date.now();
-  const streamRes = await runPiSubprocess(sandbox, {
-    piBin,
-    cwd,
-    mode: inputs.mode || "text",
-    timeoutMs: options.timeoutMs ?? inputs.timeoutMs,
-    streamToStdout: options.streamToStdout ?? true,
-    secretValues,
-  });
+  const restoreSecrets = maskWorkspaceSecrets(cwd);
+  let streamRes: PiStreamResult;
+  try {
+    streamRes = await runPiSubprocess(sandbox, {
+      piBin,
+      cwd,
+      mode: inputs.mode || "text",
+      timeoutMs: options.timeoutMs ?? inputs.timeoutMs,
+      streamToStdout: options.streamToStdout ?? true,
+      secretValues,
+      writablePaths: [outDir],
+    });
+  } finally {
+    restoreSecrets();
+  }
   const agentDuration = Date.now() - agentStart;
 
   const redactedOutput = redactText(streamRes.stdout, secretValues);
