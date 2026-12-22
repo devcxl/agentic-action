@@ -53,6 +53,18 @@ inputs:
     description: 'Single file patch pagination threshold in bytes (default: 409600)'
     required: false
     default: '409600'
+  max_files:
+    description: 'Maximum number of files to include in the review inventory (0 = unlimited)'
+    required: false
+    default: '0'
+  timeout_ms:
+    description: 'Per Pi invocation timeout in milliseconds (default: 600000, minimum: 10000)'
+    required: false
+    default: '600000'
+  before_sha:
+    description: 'Optional previous HEAD SHA for incremental review on synchronize events'
+    required: false
+    default: ''
   concurrency:
     description: 'Number of chunks to review concurrently (default: 2)'
     required: false
@@ -180,12 +192,12 @@ runs:
   using: 'composite'
   steps:
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: 22
 
     - name: Cache Pi CLI installation
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: |
           ~/.pi-cli
@@ -225,6 +237,9 @@ runs:
         INPUT_MAX_CHUNK_LINES: ${{ inputs.max_chunk_lines }}
         INPUT_MAX_CHUNK_BYTES: ${{ inputs.max_chunk_bytes }}
         INPUT_MAX_FILE_BYTES: ${{ inputs.max_file_bytes }}
+        INPUT_MAX_FILES: ${{ inputs.max_files }}
+        INPUT_TIMEOUT_MS: ${{ inputs.timeout_ms }}
+        INPUT_BEFORE_SHA: ${{ inputs.before_sha }}
         INPUT_CONCURRENCY: ${{ inputs.concurrency }}
         INPUT_ALLOW_PARTIAL: ${{ inputs.allow_partial }}
         INPUT_INCLUDE: ${{ inputs.include }}
@@ -253,7 +268,7 @@ runs:
 
     - name: Upload review artifacts
       if: always() && inputs.upload_artifact == 'true' && steps.review.outputs.context_dir != ''
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: ${{ inputs.artifact_name }}
         path: ${{ steps.review.outputs.context_dir }}
@@ -262,6 +277,7 @@ runs:
         if-no-files-found: warn
 
     - name: Enforce review gate
+      if: always()
       shell: bash
       env:
         GATE_CODE: ${{ steps.review.outputs.gate_code }}

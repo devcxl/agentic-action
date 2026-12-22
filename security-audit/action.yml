@@ -180,12 +180,12 @@ runs:
   using: 'composite'
   steps:
     - name: Setup Node.js
-      uses: actions/setup-node@v4
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
       with:
         node-version: 22
 
     - name: Cache Pi CLI installation
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: |
           ~/.pi-cli
@@ -257,7 +257,7 @@ runs:
 
     - name: Upload security audit artifacts
       if: always() && inputs.upload_artifact == 'true' && steps.audit.outputs.context_dir != ''
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
       with:
         name: ${{ inputs.artifact_name }}
         path: ${{ steps.audit.outputs.context_dir }}

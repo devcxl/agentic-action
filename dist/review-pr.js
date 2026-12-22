@@ -7366,6 +7366,7 @@ var require_dist = __commonJS({
 });
 
 // packages/actions/src/review-pr.ts
+import { execFileSync as execFileSync2 } from "node:child_process";
 import { existsSync as existsSync6, mkdirSync as mkdirSync4, readFileSync as readFileSync6, rmSync as rmSync3, writeFileSync as writeFileSync5 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname as dirname3, join as join6, relative as relative4, resolve as resolve6 } from "node:path";
@@ -10280,7 +10281,7 @@ var BUILTIN_REVIEW_SYSTEM_PROMPT = `# PR \u4EE3\u7801\u5BA1\u67E5\u4EFB\u52A1\uF
 ## \u8BFB\u53D6\u65B9\u6CD5\uFF08\u5FC5\u987B\u9075\u5B88\uFF09
 1. \u7B2C\u4E00\u8F6E\u76F4\u63A5\u5E76\u884C \`read\` \u6307\u4EE4\u4E2D\u7ED9\u51FA\u7684\u9884\u5408\u5E76\u5206\u5757\u8865\u4E01 \`<CONTEXT_DIR>/chunks/chunk-00X.patch\` \u4E0E \`<CONTEXT_DIR>/REVIEW_CONTEXT.md\`\u3002\`chunk-00X.patch\` \u5DF2\u5185\u8054\u672C\u5206\u5757\u6240\u6709\u975E\u8D85\u5927\u6587\u4EF6\u7684\u5B8C\u6574 diff\uFF0C**\u65E0\u9700\u9010\u4E2A\u8BFB\u53D6 \`patches/*.patch\`**\u3002
 2. \u4EC5\u5F53 \`chunk-00X.patch\` \u4E2D\u6807\u6CE8\u67D0\u6587\u4EF6\u4E3A \`OVERSIZED\` \u65F6\uFF0C\u624D\u6309\u63D0\u793A\u7528 \`offset\` / \`limit\` \u5206\u9875\u8BFB\u53D6\u5BF9\u5E94\u7684\u5355\u6587\u4EF6 patch\uFF08\u5FC5\u987B\u8BFB\u5B8C\uFF0C\u5206\u9875\u8BFB\u53D6\u4E0D\u8BA1\u5165\u989D\u5916\u8F6E\u6B21\uFF09\u3002
-3. **\u4E25\u683C\u63A7\u5236\u989D\u5916\u63A2\u67E5\u8F6E\u6B21**\uFF1A\u9664\u8BFB\u53D6 \`chunk-00X.patch\`\u3001\`REVIEW_CONTEXT.md\` \u53CA\u5FC5\u8981\u7684 \`OVERSIZED\` \u5206\u9875\u5916\uFF0C\u6700\u591A\u518D\u505A 1\u20132 \u8F6E\u5B9A\u70B9 \`read\` \u5BF9\u7167 \`<CONTEXT_DIR>/base/\` \u6216\u5DE5\u4F5C\u533A\u540C\u540D\u6587\u4EF6\u3002\u603B\u5DE5\u5177\u8F6E\u6B21\u63A7\u5236\u5728 3 \u8F6E\u4EE5\u5185\uFF0C\u968F\u540E\u7ACB\u5373\u8C03\u7528 \`submit_review\` \u63D0\u4EA4\u7ED3\u679C\u3002
+3. **\u8F6E\u6B21\u9884\u7B97**\uFF1A\u9ED8\u8BA4\u5206\u5757\u5728\u8BFB\u5B8C chunk patch \u4E0E REVIEW_CONTEXT \u540E\uFF0C\u6700\u591A\u518D\u505A 1\u20132 \u8F6E\u5B9A\u70B9 \`read\`\u3002\u82E5\u542B OVERSIZED \u6587\u4EF6\u6216\u5206\u5757\u8D85\u8FC7 800 \u884C\uFF0C\u5141\u8BB8\u6309\u9875\u8BFB\u5B8C\u540E\u518D\u63D0\u4EA4\uFF1B\u5206\u9875\u4E0D\u8BA1\u5165\u989D\u5916\u8F6E\u6B21\u3002\u8BFB\u5B8C\u8BA1\u5212\u5185\u6587\u4EF6\u540E\u5FC5\u987B\u7ACB\u5373\u8C03\u7528 \`submit_review\`\u3002
 4. \u4E25\u7981\u6267\u884C \`gh pr diff\`\uFF1B\u88AB \`skipped\` \u6392\u9664\u7684\u6587\u4EF6\u4E0D\u5728\u5BA1\u67E5\u8303\u56F4\u5185\u3002lockfile \u53D8\u66F4\u5C5E\u4E8E\u5BA1\u67E5\u8303\u56F4\u3002\u4E25\u7981\u4FEE\u6539\u5DE5\u4F5C\u533A\u4E2D\u7684\u4EFB\u4F55\u4EE3\u7801\u3002
 
 ## \u6838\u67E5\u6E05\u5355\u4E0E\u4E25\u91CD\u7EA7\u522B\uFF08Check Categories & Severity\uFF09
@@ -10304,7 +10305,7 @@ var BUILTIN_SECURITY_AUDIT_SYSTEM_PROMPT = `# \u7B2C\u4E09\u65B9\u4EE3\u7801\u5B
 
 ## \u8BFB\u53D6\u65B9\u6CD5\uFF08\u5FC5\u987B\u9075\u5B88\uFF09
 1. \u7B2C\u4E00\u8F6E\u76F4\u63A5\u5E76\u884C \`read\` \u6307\u4EE4\u4E2D\u7ED9\u51FA\u7684\u9884\u5408\u5E76\u5206\u5757\u8865\u4E01 \`<CONTEXT_DIR>/chunks/chunk-00X.patch\` \u4E0E \`<CONTEXT_DIR>/REVIEW_CONTEXT.md\`\uFF08\u5DF2\u5305\u542B\u5F53\u524D\u5206\u5757\u7684\u6240\u6709\u4EE3\u7801\u5185\u5BB9\uFF0C\u65E0\u9700\u9010\u4E2A\u8BFB\u53D6 \`patches/*.patch\`\uFF09\u3002
-2. \u9664\u8BFB\u53D6 \`chunk-00X.patch\`\u3001\`REVIEW_CONTEXT.md\` \u53CA\u5FC5\u8981\u7684 \`OVERSIZED\` \u5206\u9875\u5916\uFF0C\u6700\u591A\u518D\u505A 1\u20132 \u8F6E\u5B9A\u70B9 \`read\` \u9A8C\u8BC1\uFF0C\u603B\u5DE5\u5177\u8F6E\u6B21\u63A7\u5236\u5728 3 \u8F6E\u4EE5\u5185\uFF0C\u968F\u540E\u7ACB\u5373\u8C03\u7528 \`submit_review\` \u63D0\u4EA4\u7ED3\u679C\u3002
+2. \u9ED8\u8BA4\u5206\u5757\u603B\u5DE5\u5177\u8F6E\u6B21\u63A7\u5236\u5728 3 \u8F6E\u4EE5\u5185\uFF1B\u82E5\u542B OVERSIZED \u6587\u4EF6\u6216\u5206\u5757\u8D85\u8FC7 800 \u884C\uFF0C\u5141\u8BB8\u6309\u9875\u8BFB\u5B8C\u540E\u518D\u63D0\u4EA4\u3002\u5B8C\u6210\u540E\u7ACB\u5373\u8C03\u7528 \`submit_review\`\u3002
 
 ## \u91CD\u70B9\u5BA1\u8BA1\u7EF4\u5EA6
 1. **\u4F9B\u5E94\u94FE\u6295\u6BD2\u4E0E\u6076\u610F\u540E\u95E8\uFF08CRITICAL / P0\uFF09**\uFF1A\u6784\u5EFA/\u5B89\u88C5\u751F\u547D\u5468\u671F\u94A9\u5B50\uFF08preinstall/postinstall/setup.py/Makefile\uFF09\u3001\u51ED\u636E\u4E0E\u73AF\u5883\u53D8\u91CF\u7A83\u53D6\uFF08process.env\u3001~/.ssh\u3001~/.aws\u3001~/.npmrc\uFF09\u3001\u9690\u853D\u5916\u8054\u901A\u4FE1\u3001\u52A8\u6001\u6DF7\u6DC6\u8F7D\u8377\uFF08eval/new Function/Base64/Trojan Source\uFF09\u3002
@@ -10347,7 +10348,7 @@ function buildReviewPrompt(params) {
       `2. \u672C\u6B21\u8C03\u7528\u4EC5\u8D1F\u8D23\u5BA1\u67E5 Chunk #${chunk.index}\uFF08\u5171\u8BA1\u5212 ${plannedChunks ?? 1}/${totalChunks ?? 1} \u4E2A\u5206\u5757\uFF09\uFF0C\u5305\u542B\u4EE5\u4E0B\u6587\u4EF6\uFF1A`,
       ...chunk.files.map((f) => `   - \`${f}\``),
       `3. \u82E5\u9047\u5230\u6807\u6CE8\u4E3A OVERSIZED \u7684\u6587\u4EF6\uFF0C\u53EF\u6309\u63D0\u793A\u7528 offset/limit \u5206\u9875\u8BFB\u53D6\u5BF9\u5E94\u7684\u5355\u6587\u4EF6\u8865\u4E01 \`${join4(contextDir, "patches")}/<name>.patch\`\uFF1B\u9700\u8981\u5BF9\u7167\u6539\u52A8\u524D\u7248\u672C\u65F6\u53EF\u8BFB\u53D6 \`${join4(contextDir, "base")}/<name>\`\u3002`,
-      "4. \u8F6E\u6B21\u4E0E\u63D0\u4EA4\u8981\u6C42\uFF1A\u8BFB\u53D6\u5206\u5757\u8865\u4E01\u540E\uFF0C\u9664\u786E\u9700\u5B9A\u70B9\u6838\u5B9E\u7684 1\u20132 \u5904\u4EE3\u7801\u5916\uFF0C\u5FC5\u987B\u5728\u7B2C 3 \u8F6E\u5185\u76F4\u63A5\u8C03\u7528 `submit_review` \u5DE5\u5177\u63D0\u4EA4\u672C\u5206\u5757\u5BA1\u67E5\u7ED3\u8BBA\uFF0C\u4E25\u7981\u53CD\u590D\u6CDB\u8BFB\u65E0\u5173\u6587\u4EF6\u5BFC\u81F4\u8D85\u65F6\u3002"
+      "4. \u8F6E\u6B21\u4E0E\u63D0\u4EA4\u8981\u6C42\uFF1A\u9ED8\u8BA4\u5206\u5757\u5728\u8BFB\u5B8C\u8865\u4E01\u540E\u6700\u591A\u518D\u505A 1\u20132 \u8F6E\u5B9A\u70B9\u6838\u5B9E\uFF0C\u5E76\u5728\u7B2C 3 \u8F6E\u5185\u8C03\u7528 `submit_review`\u3002\u82E5\u672C\u5206\u5757\u542B OVERSIZED \u6587\u4EF6\u6216\u8D85\u8FC7 800 \u884C\uFF0C\u5141\u8BB8\u6309\u9875\u8BFB\u5B8C\u540E\u518D\u63D0\u4EA4\uFF1B\u5206\u9875\u4E0D\u8BA1\u5165\u989D\u5916\u8F6E\u6B21\u3002\u4E25\u7981\u53CD\u590D\u6CDB\u8BFB\u65E0\u5173\u6587\u4EF6\u5BFC\u81F4\u8D85\u65F6\u3002"
     );
   } else {
     lines.push(
@@ -10361,6 +10362,12 @@ function buildReviewPrompt(params) {
     lines.push("", "## \u8054\u52A8\u5BA1\u67E5\u4FA7\u91CD\u70B9", "");
     for (const item of reviewPlan.focus) {
       lines.push(`- ${item}`);
+    }
+  }
+  if (reviewPlan && reviewPlan.notes.length > 0) {
+    lines.push("", "## \u5BA1\u67E5\u8303\u56F4\u8BF4\u660E", "");
+    for (const note of reviewPlan.notes) {
+      lines.push(`- ${note}`);
     }
   }
   if (extraPrompt && extraPrompt.trim()) {
@@ -10715,6 +10722,9 @@ var ALLOWED_REVIEW_TOOLS = /* @__PURE__ */ new Set([
   "ls",
   "submit_review"
 ]);
+function isNullSha(sha) {
+  return !sha || /^0+$/.test(sha);
+}
 function readPrMetadataFromEvent(eventPath) {
   if (!eventPath || !existsSync6(eventPath)) return {};
   try {
@@ -10725,7 +10735,9 @@ function readPrMetadataFromEvent(eventPath) {
       prNumber: pr.number ? String(pr.number) : void 0,
       title: pr.title ?? "",
       body: pr.body ?? "",
-      baseSha: pr.base?.sha ?? void 0
+      baseSha: pr.base?.sha ?? void 0,
+      beforeSha: ev.before ?? void 0,
+      action: ev.action ?? void 0
     };
   } catch {
     return {};
@@ -10870,6 +10882,7 @@ async function runPrReview(env = process.env, options = {}) {
   );
   const useSnapshotMode = auditModeRaw === "codebase" || auditModeRaw === "auto" && !hasDiffAnchor;
   let baseSha = "SNAPSHOT";
+  let incrementalFrom;
   let resolveBaseMs = 0;
   let inventory;
   const diffStart = Date.now();
@@ -10902,11 +10915,36 @@ async function runPrReview(env = process.env, options = {}) {
       return failInfra(err instanceof Error ? err.message : String(err));
     }
     resolveBaseMs = Date.now() - resolveStart;
+    let diffBase = baseSha;
+    const eventBefore = eventPr.action === "synchronize" ? eventPr.beforeSha : void 0;
+    const requestedBefore = (env.INPUT_BEFORE_SHA || eventBefore || "").trim();
+    if (requestedBefore && !isNullSha(requestedBefore) && requestedBefore !== baseSha) {
+      try {
+        const resolvedBefore = resolveBaseSha({
+          baseSha: requestedBefore,
+          cwd,
+          env,
+          githubToken
+        });
+        const headSha = execFileSync2("git", ["rev-parse", "HEAD"], {
+          cwd,
+          encoding: "utf8"
+        }).trim();
+        if (resolvedBefore && resolvedBefore !== baseSha && resolvedBefore !== headSha) {
+          diffBase = resolvedBefore;
+          incrementalFrom = resolvedBefore;
+        }
+      } catch (err) {
+        logger.warn(
+          `before SHA ${requestedBefore} \u65E0\u6CD5\u89E3\u6790\uFF0C\u56DE\u9000\u5168\u91CF\u5BA1\u67E5: ${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    }
     try {
       inventory = collectDiffInventory({
         cwd,
         outDir: contextDir,
-        base: baseSha,
+        base: diffBase,
         maxFileBytes,
         maxFiles,
         maxSnapshotBytes,
@@ -10982,6 +11020,7 @@ async function runPrReview(env = process.env, options = {}) {
   }
   const policyStart = Date.now();
   const configuredThinking = (env.INPUT_THINKING || "high").trim();
+  const incrementalNote = incrementalFrom ? `\u672C\u6B21\u4E3A\u76F8\u5BF9\u4E0A\u6B21 push \u7684\u589E\u91CF\u5BA1\u67E5\uFF08before=${incrementalFrom}\uFF09\u3002\u8986\u76D6\u7387\u4EC5\u9488\u5BF9\u672C\u6B21\u589E\u91CF diff\uFF0C\u4E0D\u662F\u76F8\u5BF9 merge-base \u7684\u5168\u91CF PR\u3002` : void 0;
   let reviewPlan = { focus: [], notes: [] };
   let linkedIssues = [];
   if (linkIssues) {
@@ -11004,6 +11043,12 @@ async function runPrReview(env = process.env, options = {}) {
     });
     reviewPlan = linkage.reviewPlan;
     linkedIssues = linkage.linkedIssues;
+  }
+  if (incrementalNote) {
+    reviewPlan = {
+      ...reviewPlan,
+      notes: [...reviewPlan.notes, incrementalNote]
+    };
   }
   const policyMs = Date.now() - policyStart;
   materializeReviewContext({

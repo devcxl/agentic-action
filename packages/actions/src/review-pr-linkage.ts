@@ -32,7 +32,7 @@ export const BUILTIN_REVIEW_SYSTEM_PROMPT = `# PR 代码审查任务（Code Revi
 ## 读取方法（必须遵守）
 1. 第一轮直接并行 \`read\` 指令中给出的预合并分块补丁 \`<CONTEXT_DIR>/chunks/chunk-00X.patch\` 与 \`<CONTEXT_DIR>/REVIEW_CONTEXT.md\`。\`chunk-00X.patch\` 已内联本分块所有非超大文件的完整 diff，**无需逐个读取 \`patches/*.patch\`**。
 2. 仅当 \`chunk-00X.patch\` 中标注某文件为 \`OVERSIZED\` 时，才按提示用 \`offset\` / \`limit\` 分页读取对应的单文件 patch（必须读完，分页读取不计入额外轮次）。
-3. **严格控制额外探查轮次**：除读取 \`chunk-00X.patch\`、\`REVIEW_CONTEXT.md\` 及必要的 \`OVERSIZED\` 分页外，最多再做 1–2 轮定点 \`read\` 对照 \`<CONTEXT_DIR>/base/\` 或工作区同名文件。总工具轮次控制在 3 轮以内，随后立即调用 \`submit_review\` 提交结果。
+3. **轮次预算**：默认分块在读完 chunk patch 与 REVIEW_CONTEXT 后，最多再做 1–2 轮定点 \`read\`。若含 OVERSIZED 文件或分块超过 800 行，允许按页读完后再提交；分页不计入额外轮次。读完计划内文件后必须立即调用 \`submit_review\`。
 4. 严禁执行 \`gh pr diff\`；被 \`skipped\` 排除的文件不在审查范围内。lockfile 变更属于审查范围。严禁修改工作区中的任何代码。
 
 ## 核查清单与严重级别（Check Categories & Severity）
@@ -57,7 +57,7 @@ export const BUILTIN_SECURITY_AUDIT_SYSTEM_PROMPT = `# 第三方代码安全审�
 
 ## 读取方法（必须遵守）
 1. 第一轮直接并行 \`read\` 指令中给出的预合并分块补丁 \`<CONTEXT_DIR>/chunks/chunk-00X.patch\` 与 \`<CONTEXT_DIR>/REVIEW_CONTEXT.md\`（已包含当前分块的所有代码内容，无需逐个读取 \`patches/*.patch\`）。
-2. 除读取 \`chunk-00X.patch\`、\`REVIEW_CONTEXT.md\` 及必要的 \`OVERSIZED\` 分页外，最多再做 1–2 轮定点 \`read\` 验证，总工具轮次控制在 3 轮以内，随后立即调用 \`submit_review\` 提交结果。
+2. 默认分块总工具轮次控制在 3 轮以内；若含 OVERSIZED 文件或分块超过 800 行，允许按页读完后再提交。完成后立即调用 \`submit_review\`。
 
 ## 重点审计维度
 1. **供应链投毒与恶意后门（CRITICAL / P0）**：构建/安装生命周期钩子（preinstall/postinstall/setup.py/Makefile）、凭据与环境变量窃取（process.env、~/.ssh、~/.aws、~/.npmrc）、隐蔽外联通信、动态混淆载荷（eval/new Function/Base64/Trojan Source）。
@@ -111,7 +111,7 @@ export function buildReviewPrompt(params: {
       `2. 本次调用仅负责审查 Chunk #${chunk.index}（共计划 ${plannedChunks ?? 1}/${totalChunks ?? 1} 个分块），包含以下文件：`,
       ...chunk.files.map((f) => `   - \`${f}\``),
       `3. 若遇到标注为 OVERSIZED 的文件，可按提示用 offset/limit 分页读取对应的单文件补丁 \`${join(contextDir, "patches")}/<name>.patch\`；需要对照改动前版本时可读取 \`${join(contextDir, "base")}/<name>\`。`,
-      "4. 轮次与提交要求：读取分块补丁后，除确需定点核实的 1–2 处代码外，必须在第 3 轮内直接调用 `submit_review` 工具提交本分块审查结论，严禁反复泛读无关文件导致超时。",
+      "4. 轮次与提交要求：默认分块在读完补丁后最多再做 1–2 轮定点核实，并在第 3 轮内调用 `submit_review`。若本分块含 OVERSIZED 文件或超过 800 行，允许按页读完后再提交；分页不计入额外轮次。严禁反复泛读无关文件导致超时。",
     );
   } else {
     lines.push(
@@ -127,6 +127,13 @@ export function buildReviewPrompt(params: {
     lines.push("", "## 联动审查侧重点", "");
     for (const item of reviewPlan.focus) {
       lines.push(`- ${item}`);
+    }
+  }
+
+  if (reviewPlan && reviewPlan.notes.length > 0) {
+    lines.push("", "## 审查范围说明", "");
+    for (const note of reviewPlan.notes) {
+      lines.push(`- ${note}`);
     }
   }
 
