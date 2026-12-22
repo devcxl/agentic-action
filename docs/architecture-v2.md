@@ -136,7 +136,7 @@ export interface SandboxSpec {
 3. 评论发布与 Step Summary 写入前，统一用已知敏感值集合（当前进程中的 `GITHUB_TOKEN`、`INPUT_*`、放行的 `*_KEY` 的**实际值**，长度 ≥ 8）做精确子串脱敏，防止通过评论外带。
 4. 路径隔离由 OS 沙箱承担，不写入 `CapabilityPolicy`。启动 Pi 前会把工作区中匹配密钥模式的文件移出可见视图，运行结束后恢复。若 runner 上的 `bwrap` 探测成功，Pi 子进程会在新的 PID namespace 中运行：根文件系统只读，工作区 / `HOME` / 临时目录可写，并挂载独立 `/proc`，因此读不到父进程 environ。模型 API 仍需要网络，因此默认不切断网络。若 runner 无法运行 `bwrap`，则只保留密钥遮罩，并在文档中保留残留风险：工作区源码仍可读，Pi 自身 environ 仍含模型密钥。
 
-**结构化输出**：审查阶段通过内置扩展注册 `submit_review` 工具（JSON Schema `parameters`），并在 `CapabilityPolicy.tools` 中显式加入 `submit_review`（`--tools` 是精确白名单，未列出的扩展工具不会暴露给模型）。运行侧用 `pi --mode json` 按 LF 切分读取 JSONL 事件流（不用 `readline`，见 pi 文档 `json.md`），等待 `agent_settled`。工具在 `execute()` 中把校验后的负载写入 `details`，读取侧从 `turn_end.toolResults` 的 `ToolResultMessage.details`（或 `tool_execution_end.result.details`）提取。清理层不再需要 `extractJsonReport`。
+**结构化输出**：审查阶段通过内置扩展注册 `submit_review` 工具（JSON Schema `parameters`），并在 `CapabilityPolicy.tools` 中显式加入 `submit_review`（`--tools` 是精确白名单，未列出的扩展工具不会暴露给模型）。运行侧用 `pi --mode json` 按 LF 切分读取 JSONL 事件流（不用 `readline`，见 pi 文档 `json.md`），等待 `agent_settled`。工具在 `execute()` 中把校验后的负载写入 `details`，读取侧从 `turn_end.toolResults` 的 `ToolResultMessage.details`（或 `tool_execution_end.result.details`）提取。生产路径不再调用 `extractJsonReport`；没有合法 `submit_review` 时返回 `InvalidReport`。
 
 **结果信封与退出码**
 
